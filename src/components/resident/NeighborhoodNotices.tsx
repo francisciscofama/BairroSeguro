@@ -133,28 +133,28 @@ export default function NeighborhoodNotices() {
   }
 
   return (
-    <section className="screen-arrive" aria-label="Avisos do bairro">
-      <header className="mb-6">
-        <div className="flex items-start justify-between gap-3">
+    <section className="resident-notices screen-arrive" aria-label="Avisos do bairro">
+      <header className="relative mb-5 overflow-hidden rounded-3xl bg-gradient-to-br from-blue-700 via-blue-600 to-indigo-700 p-5 text-white shadow-[0_14px_32px_rgba(37,99,235,0.2)]">
+        <div className="absolute -right-7 -top-10 size-36 rounded-full border-[18px] border-white/10" />
+        <div className="relative flex items-start justify-between gap-3">
           <div>
-            <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-primary">
-              <Megaphone className="size-4" aria-hidden="true" />
-              Comunidade
+            <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-blue-100">
+              <Megaphone className="size-4" aria-hidden="true" /> Comunidade
             </p>
-            <h1 className="mt-2 font-heading text-2xl font-bold tracking-tight">
+            <h1 className="mt-3 font-heading text-2xl font-bold tracking-tight">
               Avisos do bairro
             </h1>
-            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+            <p className="mt-1 text-sm leading-relaxed text-blue-100">
               Informações úteis partilhadas pelos moradores.
             </p>
           </div>
-          <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-bold text-amber-800">
+          <span className="shrink-0 rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-bold text-white ring-1 ring-white/20">
             Com revisão
           </span>
         </div>
       </header>
 
-      <div className="mb-5 flex items-start gap-3 rounded-2xl border border-blue-100 bg-blue-50/80 p-4 text-blue-950">
+      <div className="mb-5 flex items-start gap-3 rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 to-white p-4 text-blue-950">
         <Megaphone className="mt-0.5 size-5 shrink-0 text-blue-700" aria-hidden="true" />
         <p className="text-xs leading-relaxed">
           Protótipo: os avisos ficam guardados apenas neste navegador e não são partilhados com
@@ -170,7 +170,7 @@ export default function NeighborhoodNotices() {
       {submittedMessage && (
         <p
           role="status"
-          className="mb-4 flex items-center gap-2 rounded-xl bg-green-50 p-3 text-sm font-medium text-green-800"
+          className="mb-4 flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm font-medium text-blue-800"
         >
           <Check className="size-4 shrink-0" aria-hidden="true" />
           {submittedMessage}
@@ -195,9 +195,9 @@ export default function NeighborhoodNotices() {
         <form
           id="notice-form"
           onSubmit={submitNotice}
-          className="mb-6 space-y-4 rounded-2xl border border-border bg-card p-4 shadow-sm"
+          className="mb-6 space-y-4 rounded-2xl border border-blue-100 bg-white p-4 shadow-[0_8px_24px_rgba(30,64,175,0.07)]"
         >
-          <h2 className="font-heading text-lg font-bold">Novo aviso</h2>
+          <h2 className="font-heading text-lg font-bold text-slate-900">Novo aviso</h2>
           <label className="block text-sm font-semibold" htmlFor="notice-title">
             Título
             <input
@@ -207,7 +207,7 @@ export default function NeighborhoodNotices() {
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               placeholder="Ex.: Falta de água na rua..."
-              className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="mt-1.5 h-11 w-full rounded-xl border border-blue-100 bg-slate-50/70 px-3 text-sm font-normal outline-none transition focus-visible:border-blue-400 focus-visible:ring-2 focus-visible:ring-blue-200"
             />
           </label>
 
@@ -217,7 +217,7 @@ export default function NeighborhoodNotices() {
               id="notice-category"
               value={category}
               onChange={(event) => setCategory(event.target.value as NoticeCategory)}
-              className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="mt-1.5 h-11 w-full rounded-xl border border-blue-100 bg-slate-50/70 px-3 text-sm font-normal outline-none transition focus-visible:border-blue-400 focus-visible:ring-2 focus-visible:ring-blue-200"
             >
               {noticeCategories.map(({ name }) => (
                 <option key={name} value={name}>
@@ -235,7 +235,7 @@ export default function NeighborhoodNotices() {
               value={location}
               onChange={(event) => setLocation(event.target.value)}
               placeholder="Rua ou zona, sem morada particular"
-              className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="mt-1.5 h-11 w-full rounded-xl border border-blue-100 bg-slate-50/70 px-3 text-sm font-normal outline-none transition focus-visible:border-blue-400 focus-visible:ring-2 focus-visible:ring-blue-200"
             />
           </label>
 
@@ -249,14 +249,14 @@ export default function NeighborhoodNotices() {
               value={description}
               onChange={(event) => setDescription(event.target.value)}
               placeholder="Partilhe informação útil e confirmada..."
-              className="mt-1.5 min-h-28 w-full resize-y rounded-xl border border-input bg-background px-3 py-3 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="mt-1.5 min-h-28 w-full resize-y rounded-xl border border-blue-100 bg-slate-50/70 px-3 py-3 text-sm font-normal outline-none transition focus-visible:border-blue-400 focus-visible:ring-2 focus-visible:ring-blue-200"
             />
             <span className="mt-1 block text-right text-xs font-normal text-muted-foreground">
               {description.length}/500
             </span>
           </label>
 
-          <div className="rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-950">
+          <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3 text-xs leading-relaxed text-blue-950">
             Não inclua números de telefone, moradas particulares, fotografias ou acusações não
             confirmadas. Em perigo imediato, use o botão SOS.
           </div>
@@ -303,8 +303,10 @@ export default function NeighborhoodNotices() {
         <h2 id="published-notices-title" className="font-heading text-base font-bold">
           Avisos publicados
         </h2>
-        <div className="mt-3 flex min-h-36 flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card/70 px-5 py-6 text-center">
-          <Megaphone className="mb-2 size-6 text-muted-foreground" aria-hidden="true" />
+        <div className="mt-3 flex min-h-36 flex-col items-center justify-center rounded-2xl border border-dashed border-blue-200 bg-gradient-to-br from-blue-50/80 to-white px-5 py-6 text-center">
+          <span className="mb-3 flex size-11 items-center justify-center rounded-2xl bg-blue-100 text-blue-700">
+            <Megaphone className="size-5" aria-hidden="true" />
+          </span>
           <p className="text-sm font-semibold">Ainda não há avisos públicos</p>
           <p className="mt-1 max-w-xs text-xs leading-relaxed text-muted-foreground">
             Os avisos aparecem aqui depois de serem revistos pela administração.
@@ -324,9 +326,9 @@ export default function NeighborhoodNotices() {
 
               return (
                 <li key={notice.id}>
-                  <article className="rounded-2xl border border-amber-200 bg-card p-4 shadow-sm">
+                  <article className="rounded-2xl border border-blue-100 bg-white p-4 shadow-[0_4px_18px_rgba(30,64,175,0.05)]">
                     <div className="flex items-start gap-3">
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-800">
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700 ring-1 ring-blue-100">
                         <Icon className="size-5" aria-hidden="true" />
                       </span>
                       <div className="min-w-0 flex-1">
@@ -334,7 +336,7 @@ export default function NeighborhoodNotices() {
                           <span className="text-[11px] font-semibold text-primary">
                             {notice.category}
                           </span>
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-800">
                             <Clock3 className="size-3" aria-hidden="true" />
                             Em revisão
                           </span>

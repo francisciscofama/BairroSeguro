@@ -3,6 +3,7 @@ import { CarFront, CircleAlert, HeartPulse, MapPin, Plus, Trash2, UserRound } fr
 
 import { Button } from "@/components/ui/button";
 import PageHeading from "./PageHeading";
+import NearestPoliceStation from "./NearestPoliceStation";
 import type {
   EmergencyContactGroup,
   EmergencyContacts,
@@ -291,6 +292,8 @@ export default function Profile({ onBack }: ProfileProps) {
           </p>
         )}
       </section>
+
+      <NearestPoliceStation />
 
       <div className="mt-5 rounded-2xl border border-blue-100 bg-blue-50/60 p-4 text-xs leading-relaxed text-blue-950">
         Os dados pessoais e de saúde exigem protecção e acesso restrito. Este perfil é apenas
