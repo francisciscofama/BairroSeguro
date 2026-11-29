@@ -113,32 +113,43 @@
 }
 
 .resident-app {
-  --background: oklch(100% 0.00011 271.152);
-  --foreground: oklch(55.268% 0.17871 255.048);
-  --card: oklch(30.927% 0.08618 272.438);
-  --card-foreground: oklch(35.363% 0.08097 251.24);
-  --popover: oklch(0.19 0.012 255);
-  --popover-foreground: oklch(50.168% 0.15172 254.129);
-  --primary: oklch(0.78 0.17 68);
-  --primary-foreground: oklch(0.16 0.025 67);
-  --secondary: oklch(0.25 0.018 250);
-  --secondary-foreground: oklch(0.92 0.012 250);
-  --muted: oklch(0.22 0.012 255);
-  --muted-foreground: oklch(100% 0.00011 271.152);
-  --muted-foregroundwhite: oklch(96.715% 0.00011 271.152);
-  --accent: oklch(0.26 0.018 250);
-  --accent-foreground: oklch(0.95 0.012 250);
+  --background: oklch(0.975 0.008 95);
+  --foreground: oklch(0.24 0.025 255);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.24 0.025 255);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.24 0.025 255);
+  --primary: oklch(0.58 0.16 36);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.94 0.018 95);
+  --secondary-foreground: oklch(0.35 0.04 255);
+  --muted: oklch(0.955 0.012 95);
+  --muted-foreground: oklch(0.52 0.025 255);
+  --accent: oklch(0.94 0.018 95);
+  --accent-foreground: oklch(0.28 0.025 255);
   --destructive: oklch(0.7 0.15 31);
   --destructive-foreground: oklch(0.15 0.02 30);
-  --border: oklch(0.29 0.018 255);
-  --input: oklch(0.29 0.018 255);
-  --ring: oklch(0.78 0.17 68);
-  --surface-green: oklch(0.22 0.016 160);
-  --green-ink: oklch(0.86 0.07 148);
-  --emergency: oklch(0.76 0.14 33);
-  --emergency-soft: oklch(0.28 0.055 32);
-  --status: oklch(0.78 0.12 147);
-  --status-soft: oklch(0.25 0.04 147);
+  --border: oklch(0.89 0.015 95);
+  --input: oklch(0.89 0.015 95);
+  --ring: oklch(0.58 0.16 36);
+  --surface-green: oklch(0.955 0.025 145);
+  --green-ink: oklch(0.42 0.08 150);
+  --emergency: oklch(0.58 0.19 28);
+  --emergency-soft: oklch(0.95 0.04 28);
+  --status: oklch(0.52 0.11 150);
+  --status-soft: oklch(0.94 0.04 145);
+}
+
+.resident-profile {
+  --primary: oklch(0.52 0.19 258);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.95 0.025 255);
+  --secondary-foreground: oklch(0.3 0.08 258);
+  --accent: oklch(0.94 0.035 255);
+  --accent-foreground: oklch(0.3 0.08 258);
+  --ring: oklch(0.68 0.12 255);
+  --border: oklch(0.9 0.025 255);
+  --input: oklch(0.9 0.025 255);
 }
 
 body:has(.resident-app) {

@@ -18,14 +18,16 @@ type LoginProps = {
 
 export default function Login({ onSubmit }: LoginProps) {
   return (
-    <main className="flex min-h-svh items-center justify-center bg-entry-background px-5 py-10 text-entry-foreground">
-      <div className="w-full max-w-96">
+    <main className="relative flex min-h-svh items-center justify-center overflow-hidden bg-entry-background px-5 py-10 text-entry-foreground">
+      <div className="pointer-events-none absolute -left-24 top-[-8rem] size-72 rounded-full bg-entry-accent/10 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-32 -right-24 size-80 rounded-full bg-blue-500/10 blur-3xl" />
+      <div className="relative w-full max-w-96">
         {/* Cabeçalho */}
         <header className="mb-6 flex items-center gap-3">
           <img
             src={logo}
             alt="Logótipo Bairro Seguro"
-            className="size-12 shrink-0 object-contain"
+            className="size-14 shrink-0 rounded-2xl bg-white/95 object-contain p-1.5 shadow-lg"
           />
 
           <div>
@@ -37,8 +39,11 @@ export default function Login({ onSubmit }: LoginProps) {
         </header>
 
         {/* Caixa de Login */}
-        <section className="rounded-[24px] border border-entry-border bg-entry-surface px-6 py-6 sm:px-7 sm:py-7">
-          <h1 className="font-heading text-xl font-semibold">Entrar com o seu número</h1>
+        <section className="rounded-[28px] border border-white/10 bg-entry-surface/95 px-6 py-7 shadow-[0_24px_60px_rgba(0,0,0,0.28)] backdrop-blur sm:px-7">
+          <div className="mb-5 size-11 rounded-2xl bg-entry-accent/10 p-3 text-entry-accent">
+            <Smartphone className="size-5" />
+          </div>
+          <h1 className="font-heading text-2xl font-bold tracking-tight">Entrar com o seu número</h1>
 
           <p className="mt-2 text-xs leading-relaxed text-entry-muted">
             Sem conta e sem palavra-passe. Esta entrada abre apenas a demonstração do Bairro Seguro.

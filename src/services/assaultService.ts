@@ -14,7 +14,7 @@ export async function handleAssault({ usuario_id }: HandleAssaultParams) {
 
   // 3. Preparar mensagem
   const mensagem =
-    `SOCORRO! Estou em perigo. Preciso de ajuda urgente. ` + `A minha localização é: ${mapLink}`;
+    `SOCORRO!ESTOU SENDO ASSALTADO. Preciso de ajuda. ` + `A minha localização é: ${mapLink}`;
 
   // 4. Enviar SMS
   return await enviarSms({
