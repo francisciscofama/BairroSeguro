@@ -13,7 +13,7 @@ export default function ResidentHeader({ onProfile }: { onProfile: () => void })
           className="size-11 shrink-0 rounded-2xl bg-white object-contain p-1 shadow-sm ring-1 ring-border"
         />
         <div>
-          <p className="font-heading text-[15px] font-bold leading-tight">Bairro Seguro</p>
+          <p className="font-heading text-[15px] font-bold leading-tight">BSeguro</p>
           <p className="mt-1 text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
             Segurança comunitária
           </p>
