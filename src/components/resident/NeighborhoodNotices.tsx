@@ -13,6 +13,11 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import {
+  createNeighborhoodNotice,
+  getNeighborhoodNotices,
+  type NeighborhoodNoticeRecord,
+} from "@/services/residentApi";
 
 const STORAGE_KEY = "bairro-seguro:avisos";
 
@@ -30,15 +35,30 @@ type NoticeFilter = "Todos" | NoticeCategory;
 
 type NeighborhoodNotice = {
   id: string;
+  clientId: string;
   title: string;
   category: NoticeCategory;
   description: string;
   location: string;
   createdAt: string;
-  status: "pending";
+  status: "pending" | "approved" | "rejected";
+  author?: string;
 };
 
-function isNeighborhoodNotice(value: unknown): value is NeighborhoodNotice {
+const categoryToSlug: Record<NoticeCategory, string> = {
+  "Água ou energia": "agua_energia",
+  "Cortes de estrada": "cortes_estrada",
+  "Objectos perdidos": "objetos_perdidos",
+  "Pessoas desaparecidas": "pessoas_desaparecidas",
+  "Situações suspeitas": "situacoes_suspeitas",
+  "Comunicados da administração": "comunicados",
+};
+
+const slugToCategory = Object.fromEntries(
+  Object.entries(categoryToSlug).map(([category, slug]) => [slug, category]),
+) as Record<string, NoticeCategory>;
+
+function isLegacyNotice(value: unknown): value is Omit<NeighborhoodNotice, "clientId"> {
   if (typeof value !== "object" || value === null) {
     return false;
   }
@@ -55,10 +75,23 @@ function isNeighborhoodNotice(value: unknown): value is NeighborhoodNotice {
   );
 }
 
-export default function NeighborhoodNotices() {
+function fromApiNotice(notice: NeighborhoodNoticeRecord): NeighborhoodNotice {
+  const category = slugToCategory[notice.category];
+  if (!category) {
+    throw new Error("O servidor devolveu uma categoria de aviso desconhecida.");
+  }
+  return {
+    ...notice,
+    clientId: notice.clientId ?? notice.id,
+    category,
+  };
+}
+
+export default function NeighborhoodNotices({ token }: { token: string }) {
   const [notices, setNotices] = useState<NeighborhoodNotice[]>([]);
-  const [isStorageReady, setIsStorageReady] = useState(false);
-  const [storageError, setStorageError] = useState<string | null>(null);
+  const [isLoadingNotices, setIsLoadingNotices] = useState(true);
+  const [noticeError, setNoticeError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [filter, setFilter] = useState<NoticeFilter>("Todos");
   const [title, setTitle] = useState("");
@@ -69,42 +102,93 @@ export default function NeighborhoodNotices() {
   const [submittedMessage, setSubmittedMessage] = useState("");
 
   useEffect(() => {
-    try {
-      const savedNotices = window.localStorage.getItem(STORAGE_KEY);
-      if (savedNotices) {
-        const parsed: unknown = JSON.parse(savedNotices);
-        if (!Array.isArray(parsed) || !parsed.every(isNeighborhoodNotice)) {
-          throw new Error("Os avisos guardados têm um formato inválido.");
+    let isCurrent = true;
+
+    async function loadNotices() {
+      setIsLoadingNotices(true);
+      setNoticeError(null);
+      try {
+        const remoteNotices = await getNeighborhoodNotices(token);
+        if (isCurrent) {
+          setNotices(remoteNotices.map(fromApiNotice));
         }
-        setNotices(parsed);
+
+        let legacyNotices: Array<Omit<NeighborhoodNotice, "clientId">> = [];
+        try {
+          const savedNotices = window.localStorage.getItem(STORAGE_KEY);
+          if (savedNotices) {
+            const parsed: unknown = JSON.parse(savedNotices);
+            if (!Array.isArray(parsed) || !parsed.every(isLegacyNotice)) {
+              throw new Error("Os avisos guardados têm um formato inválido.");
+            }
+            legacyNotices = parsed;
+          }
+        } catch (error) {
+          console.error("Não foi possível ler os avisos locais antigos.", error);
+          if (isCurrent) {
+            setNoticeError(
+              "Não foi possível importar os avisos guardados anteriormente neste dispositivo.",
+            );
+          }
+        }
+
+        if (legacyNotices.length > 0) {
+          try {
+            for (const notice of legacyNotices) {
+              await createNeighborhoodNotice(token, {
+                clientId: notice.id,
+                category: categoryToSlug[notice.category],
+                title: notice.title,
+                description: notice.description,
+                location: notice.location,
+              });
+            }
+            window.localStorage.removeItem(STORAGE_KEY);
+            const refreshedNotices = await getNeighborhoodNotices(token);
+            if (isCurrent) {
+              setNotices(refreshedNotices.map(fromApiNotice));
+              setNoticeError(null);
+            }
+          } catch (error) {
+            console.error("Não foi possível importar os avisos locais para a conta.", error);
+            if (isCurrent) {
+              setNoticeError(
+                error instanceof Error
+                  ? `Os avisos antigos continuam neste dispositivo, mas não foram todos enviados: ${error.message}`
+                  : "Os avisos antigos continuam neste dispositivo, mas não foram todos enviados.",
+              );
+            }
+          }
+        }
+      } catch (error) {
+        console.error("Não foi possível carregar os avisos do servidor.", error);
+        if (isCurrent) {
+          setNoticeError(
+            error instanceof Error ? error.message : "Não foi possível carregar os avisos.",
+          );
+        }
+      } finally {
+        if (isCurrent) {
+          setIsLoadingNotices(false);
+        }
       }
-    } catch (error) {
-      console.error("Não foi possível carregar os avisos guardados.", error);
-      setStorageError("Não foi possível carregar os avisos guardados neste navegador.");
-    } finally {
-      setIsStorageReady(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!isStorageReady) {
-      return;
     }
 
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(notices));
-    } catch (error) {
-      console.error("Não foi possível guardar os avisos neste navegador.", error);
-      setStorageError("Não foi possível guardar os avisos neste navegador.");
-    }
-  }, [isStorageReady, notices]);
+    void loadNotices();
+    return () => {
+      isCurrent = false;
+    };
+  }, [token]);
 
   const filteredNotices = useMemo(
     () => notices.filter((notice) => filter === "Todos" || notice.category === filter),
     [filter, notices],
   );
+  const approvedNotices = filteredNotices.filter((notice) => notice.status === "approved");
+  const pendingNotices = filteredNotices.filter((notice) => notice.status === "pending");
+  const rejectedNotices = filteredNotices.filter((notice) => notice.status === "rejected");
 
-  function submitNotice(event: FormEvent<HTMLFormElement>) {
+  async function submitNotice(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmedTitle = title.trim();
     const trimmedDescription = description.trim();
@@ -112,24 +196,30 @@ export default function NeighborhoodNotices() {
       return;
     }
 
-    setNotices((current) => [
-      {
-        id: crypto.randomUUID(),
+    setIsSubmitting(true);
+    setNoticeError(null);
+    setSubmittedMessage("");
+    const clientId = crypto.randomUUID();
+    try {
+      const createdNotice = await createNeighborhoodNotice(token, {
+        clientId,
+        category: categoryToSlug[category],
         title: trimmedTitle,
-        category,
         description: trimmedDescription,
         location: location.trim(),
-        createdAt: new Date().toISOString(),
-        status: "pending",
-      },
-      ...current,
-    ]);
-    setTitle("");
-    setDescription("");
-    setLocation("");
-    setConfirmation(false);
-    setIsFormOpen(false);
-    setSubmittedMessage("Aviso enviado para revisão da administração.");
+      });
+      setNotices((current) => [fromApiNotice(createdNotice), ...current]);
+      setTitle("");
+      setDescription("");
+      setLocation("");
+      setConfirmation(false);
+      setIsFormOpen(false);
+      setSubmittedMessage("Aviso enviado para revisão da administração.");
+    } catch (error) {
+      setNoticeError(error instanceof Error ? error.message : "Não foi possível enviar o aviso.");
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -157,14 +247,19 @@ export default function NeighborhoodNotices() {
       <div className="mb-5 flex items-start gap-3 rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 to-white p-4 text-blue-950">
         <Megaphone className="mt-0.5 size-5 shrink-0 text-blue-700" aria-hidden="true" />
         <p className="text-xs leading-relaxed">
-          Protótipo: os avisos ficam guardados apenas neste navegador e não são partilhados com
-          outros moradores. Cada publicação aguarda revisão antes de ser apresentada como pública.
+          Os avisos são enviados para revisão da administração. Só os avisos aprovados ficam
+          visíveis aos moradores.
         </p>
       </div>
 
-      {storageError && (
+      {noticeError && (
         <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">
-          {storageError}
+          {noticeError}
+        </p>
+      )}
+      {isLoadingNotices && (
+        <p role="status" className="mb-4 rounded-xl bg-blue-50 p-3 text-sm text-blue-800">
+          A carregar avisos...
         </p>
       )}
       {submittedMessage && (
@@ -272,8 +367,12 @@ export default function NeighborhoodNotices() {
             <span>Confirmo que o aviso respeita estas orientações e contém informação útil.</span>
           </label>
 
-          <Button type="submit" className="h-11 w-full rounded-xl font-bold">
-            Enviar para revisão
+          <Button
+            type="submit"
+            className="h-11 w-full rounded-xl font-bold"
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? "A enviar..." : "Enviar para revisão"}
           </Button>
           <p className="text-center text-xs text-muted-foreground">
             O aviso só fica público após revisão da administração.
@@ -303,75 +402,118 @@ export default function NeighborhoodNotices() {
         <h2 id="published-notices-title" className="font-heading text-base font-bold">
           Avisos publicados
         </h2>
-        <div className="mt-3 flex min-h-36 flex-col items-center justify-center rounded-2xl border border-dashed border-blue-200 bg-gradient-to-br from-blue-50/80 to-white px-5 py-6 text-center">
-          <span className="mb-3 flex size-11 items-center justify-center rounded-2xl bg-blue-100 text-blue-700">
-            <Megaphone className="size-5" aria-hidden="true" />
-          </span>
-          <p className="text-sm font-semibold">Ainda não há avisos públicos</p>
-          <p className="mt-1 max-w-xs text-xs leading-relaxed text-muted-foreground">
-            Os avisos aparecem aqui depois de serem revistos pela administração.
-          </p>
-        </div>
+        {approvedNotices.length > 0 ? (
+          <NoticeList
+            notices={approvedNotices}
+            statusLabel="Publicado"
+            statusClass="bg-green-50 text-green-800"
+          />
+        ) : (
+          !isLoadingNotices && (
+            <div className="mt-3 flex min-h-36 flex-col items-center justify-center rounded-2xl border border-dashed border-blue-200 bg-gradient-to-br from-blue-50/80 to-white px-5 py-6 text-center">
+              <span className="mb-3 flex size-11 items-center justify-center rounded-2xl bg-blue-100 text-blue-700">
+                <Megaphone className="size-5" aria-hidden="true" />
+              </span>
+              <p className="text-sm font-semibold">Ainda não há avisos públicos</p>
+              <p className="mt-1 max-w-xs text-xs leading-relaxed text-muted-foreground">
+                Os avisos aparecem aqui depois de serem aprovados pela administração.
+              </p>
+            </div>
+          )
+        )}
       </section>
 
-      {filteredNotices.length > 0 && (
+      {pendingNotices.length > 0 && (
         <section className="mt-6" aria-labelledby="pending-notices-title">
           <h2 id="pending-notices-title" className="font-heading text-base font-bold">
             A aguardar revisão
           </h2>
-          <ul className="mt-3 space-y-3">
-            {filteredNotices.map((notice) => {
-              const Icon =
-                noticeCategories.find(({ name }) => name === notice.category)?.icon ?? Megaphone;
+          <NoticeList
+            notices={pendingNotices}
+            statusLabel="Em revisão"
+            statusClass="bg-blue-50 text-blue-800"
+          />
+        </section>
+      )}
 
-              return (
-                <li key={notice.id}>
-                  <article className="rounded-2xl border border-blue-100 bg-white p-4 shadow-[0_4px_18px_rgba(30,64,175,0.05)]">
-                    <div className="flex items-start gap-3">
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700 ring-1 ring-blue-100">
-                        <Icon className="size-5" aria-hidden="true" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[11px] font-semibold text-primary">
-                            {notice.category}
-                          </span>
-                          <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-800">
-                            <Clock3 className="size-3" aria-hidden="true" />
-                            Em revisão
-                          </span>
-                        </div>
-                        <h3 className="mt-1 break-words font-heading text-sm font-bold">
-                          {notice.title}
-                        </h3>
-                        {notice.location && (
-                          <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
-                            <MapPin className="size-3 shrink-0" aria-hidden="true" />
-                            {notice.location}
-                          </p>
-                        )}
-                        <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">
-                          {notice.description}
-                        </p>
-                        <time
-                          className="mt-3 block text-[11px] text-muted-foreground"
-                          dateTime={notice.createdAt}
-                        >
-                          Enviado{" "}
-                          {new Intl.DateTimeFormat("pt-PT", {
-                            dateStyle: "medium",
-                            timeStyle: "short",
-                          }).format(new Date(notice.createdAt))}
-                        </time>
-                      </div>
-                    </div>
-                  </article>
-                </li>
-              );
-            })}
-          </ul>
+      {rejectedNotices.length > 0 && (
+        <section className="mt-6" aria-labelledby="rejected-notices-title">
+          <h2 id="rejected-notices-title" className="font-heading text-base font-bold">
+            Não aprovados
+          </h2>
+          <NoticeList
+            notices={rejectedNotices}
+            statusLabel="Não aprovado"
+            statusClass="bg-red-50 text-red-800"
+          />
         </section>
       )}
     </section>
+  );
+}
+
+function NoticeList({
+  notices,
+  statusLabel,
+  statusClass,
+}: {
+  notices: NeighborhoodNotice[];
+  statusLabel: string;
+  statusClass: string;
+}) {
+  return (
+    <ul className="mt-3 space-y-3">
+      {notices.map((notice) => {
+        const Icon =
+          noticeCategories.find(({ name }) => name === notice.category)?.icon ?? Megaphone;
+
+        return (
+          <li key={notice.id}>
+            <article className="rounded-2xl border border-blue-100 bg-white p-4 shadow-[0_4px_18px_rgba(30,64,175,0.05)]">
+              <div className="flex items-start gap-3">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700 ring-1 ring-blue-100">
+                  <Icon className="size-5" aria-hidden="true" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-semibold text-primary">
+                      {notice.category}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${statusClass}`}
+                    >
+                      <Clock3 className="size-3" aria-hidden="true" />
+                      {statusLabel}
+                    </span>
+                  </div>
+                  <h3 className="mt-1 break-words font-heading text-sm font-bold">
+                    {notice.title}
+                  </h3>
+                  {notice.location && (
+                    <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+                      <MapPin className="size-3 shrink-0" aria-hidden="true" />
+                      {notice.location}
+                    </p>
+                  )}
+                  <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">
+                    {notice.description}
+                  </p>
+                  <time
+                    className="mt-3 block text-[11px] text-muted-foreground"
+                    dateTime={notice.createdAt}
+                  >
+                    Enviado{" "}
+                    {new Intl.DateTimeFormat("pt-PT", {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    }).format(new Date(notice.createdAt))}
+                  </time>
+                </div>
+              </div>
+            </article>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

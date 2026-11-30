@@ -2,13 +2,14 @@ import { useEffect, useState, type FormEvent } from "react";
 import { CarFront, CircleAlert, HeartPulse, MapPin, Plus, Trash2, UserRound } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import {
+  addEmergencyContact,
+  deleteEmergencyContact,
+  getEmergencyContacts,
+} from "@/services/residentApi";
 import PageHeading from "./PageHeading";
 import NearestPoliceStation from "./NearestPoliceStation";
-import type {
-  EmergencyContactGroup,
-  EmergencyContacts,
-  TrustedContact,
-} from "./types";
+import type { EmergencyContactGroup, EmergencyContacts, TrustedContact } from "./types";
 
 const CONTACT_STORAGE_KEY = "bairro-seguro:emergency-contacts";
 
@@ -55,13 +56,24 @@ function isEmergencyContacts(value: unknown): value is EmergencyContacts {
 }
 
 type ProfileProps = {
+  token: string;
+  residentName: string;
+  residentPhone: string;
   onBack: () => void;
+  onLogout: () => void;
 };
 
-export default function Profile({ onBack }: ProfileProps) {
+export default function Profile({
+  token,
+  residentName,
+  residentPhone,
+  onBack,
+  onLogout,
+}: ProfileProps) {
   const [contactsByGroup, setContactsByGroup] = useState<EmergencyContacts>(emptyContacts);
-  const [isStorageReady, setIsStorageReady] = useState(false);
-  const [storageError, setStorageError] = useState<string | null>(null);
+  const [isLoadingContacts, setIsLoadingContacts] = useState(true);
+  const [isSavingContact, setIsSavingContact] = useState(false);
+  const [contactError, setContactError] = useState<string | null>(null);
   const [contactName, setContactName] = useState<Record<EmergencyContactGroup, string>>({
     SOS: "",
     Acidente: "",
@@ -76,37 +88,82 @@ export default function Profile({ onBack }: ProfileProps) {
   });
 
   useEffect(() => {
-    try {
-      const savedContacts = window.localStorage.getItem(CONTACT_STORAGE_KEY);
-      if (savedContacts) {
-        const parsed: unknown = JSON.parse(savedContacts);
-        if (!isEmergencyContacts(parsed)) {
-          throw new Error("Os contactos guardados têm um formato inválido.");
+    let isCurrent = true;
+
+    async function loadContacts() {
+      setIsLoadingContacts(true);
+      setContactError(null);
+      try {
+        const remoteContacts = await getEmergencyContacts(token);
+        let legacyContacts: EmergencyContacts | null = null;
+        try {
+          const savedContacts = window.localStorage.getItem(CONTACT_STORAGE_KEY);
+          if (savedContacts) {
+            const parsed: unknown = JSON.parse(savedContacts);
+            if (isEmergencyContacts(parsed)) {
+              legacyContacts = parsed;
+            } else {
+              throw new Error("Os contactos locais têm um formato inválido.");
+            }
+          }
+        } catch (error) {
+          console.error("Não foi possível ler a lista de contactos local antiga.", error);
+          if (isCurrent) {
+            setContactError(
+              "Não foi possível importar automaticamente alguns contactos guardados neste dispositivo.",
+            );
+          }
         }
-        setContactsByGroup(parsed);
+
+        if (legacyContacts) {
+          for (const { name } of contactGroups) {
+            const knownPhones = new Set(
+              remoteContacts[name].map((contact) => normalizarTelefoneLocal(contact.phone)),
+            );
+            for (const contact of legacyContacts[name]) {
+              const normalizedPhone = normalizarTelefoneLocal(contact.phone);
+              if (knownPhones.has(normalizedPhone)) {
+                continue;
+              }
+              try {
+                await addEmergencyContact(token, name, contact);
+                knownPhones.add(normalizedPhone);
+              } catch (error) {
+                if (!(error instanceof Error) || !error.message.includes("já está nesta lista")) {
+                  throw error;
+                }
+                knownPhones.add(normalizedPhone);
+              }
+            }
+          }
+          window.localStorage.removeItem(CONTACT_STORAGE_KEY);
+        }
+
+        const refreshedContacts = await getEmergencyContacts(token);
+        if (isCurrent) {
+          setContactsByGroup(refreshedContacts);
+        }
+      } catch (error) {
+        console.error("Não foi possível carregar contactos de emergência.", error);
+        if (isCurrent) {
+          setContactError(
+            error instanceof Error ? error.message : "Não foi possível carregar os contactos.",
+          );
+        }
+      } finally {
+        if (isCurrent) {
+          setIsLoadingContacts(false);
+        }
       }
-    } catch (error) {
-      console.error("Não foi possível carregar os contactos guardados.", error);
-      setStorageError("Não foi possível carregar os contactos guardados neste navegador.");
-    } finally {
-      setIsStorageReady(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!isStorageReady) {
-      return;
     }
 
-    try {
-      window.localStorage.setItem(CONTACT_STORAGE_KEY, JSON.stringify(contactsByGroup));
-    } catch (error) {
-      console.error("Não foi possível guardar os contactos.", error);
-      setStorageError("Não foi possível guardar os contactos neste navegador.");
-    }
-  }, [contactsByGroup, isStorageReady]);
+    void loadContacts();
+    return () => {
+      isCurrent = false;
+    };
+  }, [token]);
 
-  function addContact(event: FormEvent<HTMLFormElement>, group: EmergencyContactGroup) {
+  async function addContact(event: FormEvent<HTMLFormElement>, group: EmergencyContactGroup) {
     event.preventDefault();
     const name = contactName[group].trim();
     const phone = contactPhone[group].trim();
@@ -114,21 +171,35 @@ export default function Profile({ onBack }: ProfileProps) {
       return;
     }
 
-    setContactsByGroup((current) => ({
-      ...current,
-      [group]: [...current[group], { id: crypto.randomUUID(), name, phone }],
-    }));
-    setContactName((current) => ({ ...current, [group]: "" }));
-    setContactPhone((current) => ({ ...current, [group]: "" }));
-    setStorageError(null);
+    setIsSavingContact(true);
+    setContactError(null);
+    try {
+      await addEmergencyContact(token, group, { name, phone });
+      setContactsByGroup(await getEmergencyContacts(token));
+      setContactName((current) => ({ ...current, [group]: "" }));
+      setContactPhone((current) => ({ ...current, [group]: "" }));
+    } catch (error) {
+      setContactError(
+        error instanceof Error ? error.message : "Não foi possível guardar o contacto.",
+      );
+    } finally {
+      setIsSavingContact(false);
+    }
   }
 
-  function removeContact(group: EmergencyContactGroup, contactId: string) {
-    setContactsByGroup((current) => ({
-      ...current,
-      [group]: current[group].filter((contact) => contact.id !== contactId),
-    }));
-    setStorageError(null);
+  async function removeContact(group: EmergencyContactGroup, contactId: string) {
+    setContactError(null);
+    try {
+      await deleteEmergencyContact(token, contactId);
+      setContactsByGroup((current) => ({
+        ...current,
+        [group]: current[group].filter((contact) => contact.id !== contactId),
+      }));
+    } catch (error) {
+      setContactError(
+        error instanceof Error ? error.message : "Não foi possível remover o contacto.",
+      );
+    }
   }
 
   return (
@@ -148,13 +219,13 @@ export default function Profile({ onBack }: ProfileProps) {
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-blue-100">
               Perfil do morador
             </p>
-            <h2 className="mt-1 font-heading text-lg font-bold">Francisco Afonso</h2>
+            <h2 className="mt-1 font-heading text-lg font-bold">{residentName}</h2>
             <p className="mt-1 text-xs text-blue-100">Bairro Mundial · Luanda</p>
           </div>
         </div>
       </div>
       <div className="mb-6 divide-y divide-blue-100 overflow-hidden rounded-2xl border border-blue-100 bg-white px-4">
-        <ProfileRow label="Telefone" value="Não definido" />
+        <ProfileRow label="Telefone" value={residentPhone} />
         <ProfileRow label="Localização" value="Partilha apenas com autorização" />
       </div>
 
@@ -166,8 +237,20 @@ export default function Profile({ onBack }: ProfileProps) {
           Contactos por tipo de ajuda
         </h2>
         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-          Adicione cinco ou mais contactos para cada botão. Cada lista é independente.
+          Adicione pelo menos cinco contactos por emergência. As listas ficam guardadas na sua
+          conta.
         </p>
+
+        {isLoadingContacts && (
+          <p role="status" className="mt-3 rounded-xl bg-blue-50 p-3 text-sm text-blue-800">
+            A carregar os contactos da sua conta...
+          </p>
+        )}
+        {contactError && (
+          <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-800">
+            {contactError}
+          </p>
+        )}
 
         <div className="mt-4 space-y-3">
           {contactGroups.map(({ name, description, icon: Icon }) => {
@@ -185,7 +268,9 @@ export default function Profile({ onBack }: ProfileProps) {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-bold">{name}</span>
-                    <span className="mt-0.5 block text-xs text-muted-foreground">{description}</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      {description}
+                    </span>
                   </span>
                   <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700">
                     {groupContacts.length} contactos
@@ -239,9 +324,9 @@ export default function Profile({ onBack }: ProfileProps) {
                         className="mt-1.5 h-11 w-full rounded-xl border border-blue-100 bg-slate-50/70 px-3 text-sm font-normal outline-none transition focus-visible:border-blue-400 focus-visible:ring-2 focus-visible:ring-blue-200"
                       />
                     </label>
-                    <Button type="submit" className="w-full rounded-xl">
+                    <Button type="submit" className="w-full rounded-xl" disabled={isSavingContact}>
                       <Plus className="size-4" aria-hidden="true" />
-                      Adicionar contacto a {name}
+                      {isSavingContact ? "A guardar..." : `Adicionar contacto a ${name}`}
                     </Button>
                   </form>
 
@@ -283,27 +368,30 @@ export default function Profile({ onBack }: ProfileProps) {
           })}
         </div>
         <p className="mt-3 rounded-xl border border-blue-100 bg-blue-50/70 p-3 text-xs leading-relaxed text-blue-900">
-          Os contactos ficam guardados apenas neste dispositivo e ainda não são usados para enviar
-          alertas por SMS.
+          Ao acionar uma emergência, os cinco primeiros contactos dessa lista recebem um SMS e uma
+          chamada automática.
         </p>
-        {storageError && (
-          <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-xs text-red-800">
-            {storageError}
-          </p>
-        )}
       </section>
 
       <NearestPoliceStation />
 
       <div className="mt-5 rounded-2xl border border-blue-100 bg-blue-50/60 p-4 text-xs leading-relaxed text-blue-950">
-        Os dados pessoais e de saúde exigem protecção e acesso restrito. Este perfil é apenas
-        ilustrativo.
+        Os seus dados e contactos de emergência são guardados na conta e só podem ser consultados
+        com uma sessão autenticada.
       </div>
-      <Button variant="outline" className="mt-4 h-11 w-full rounded-xl border-blue-200 text-blue-700 hover:bg-blue-50" disabled>
-        Editar perfil
+      <Button
+        variant="outline"
+        className="mt-4 h-11 w-full rounded-xl border-blue-200 text-blue-700 hover:bg-blue-50"
+        onClick={onLogout}
+      >
+        Terminar sessão
       </Button>
     </section>
   );
+}
+
+function normalizarTelefoneLocal(phone: string) {
+  return phone.replace(/\D/g, "").replace(/^244/, "");
 }
 
 function ProfileRow({ label, value }: { label: string; value: string }) {

@@ -1,7 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 
-import { handleAssault } from "@/services/assaultService";
 import AssaultStatusToast from "@/components/resident/AssaultStatusToast";
 import BottomNavigation from "@/components/resident/BottomNavigation";
 import Home from "@/components/resident/Home";
@@ -11,10 +10,17 @@ import RequestForm from "@/components/resident/RequestForm";
 import RequestSent from "@/components/resident/RequestSent";
 import ResidentHeader from "@/components/resident/ResidentHeader";
 import Tracking from "@/components/resident/Tracking";
-import type { AssaultStatus, RequestKind } from "@/components/resident/types";
+import type { AlertStatus, EmergencyContactGroup, RequestKind } from "@/components/resident/types";
+import {
+  dispatchEmergencyAlert,
+  loginResident,
+  SESSION_STORAGE_KEY,
+  type ResidentSession,
+} from "@/services/residentApi";
 import Login from "./login";
 
 type View = "entry" | "home" | "form" | "sent" | "tracking" | "notices" | "profile";
+type Location = { latitude: number; longitude: number };
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -38,47 +44,87 @@ export const Route = createFileRoute("/")({
 });
 
 function BairroSeguro() {
+  const [session, setSession] = useState<ResidentSession | null>(null);
+  const [sessionLoaded, setSessionLoaded] = useState(false);
   const [view, setView] = useState<View>("entry");
   const [kind, setKind] = useState<RequestKind>("Segurança");
   const [description, setDescription] = useState("");
   const [shareLocation, setShareLocation] = useState(false);
   const [requestNumber, setRequestNumber] = useState<string | null>(null);
-  const [assaultStatus, setAssaultStatus] = useState<AssaultStatus>({
-    type: null,
-    message: "",
-  });
+  const [alertStatus, setAlertStatus] = useState<AlertStatus>({ type: null, message: "" });
 
-  async function startRequest(nextKind: RequestKind) {
-    if (nextKind === "Assaltos") {
-      setAssaultStatus({
-        type: "loading",
-        message: "A obter localização e a enviar alerta...",
-      });
-
-      try {
-        const resultado = await handleAssault({
-          usuario_id: 1,
-        });
-
-        setAssaultStatus({
-          type: "success",
-          message: resultado?.message || "Alerta de socorro enviado com sucesso!",
-        });
-      } catch (error) {
-        setAssaultStatus({
-          type: "error",
-          message: error instanceof Error ? error.message : "Não foi possível enviar o alerta.",
-        });
+  useEffect(() => {
+    try {
+      const savedSession = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
+      if (savedSession) {
+        const parsed: unknown = JSON.parse(savedSession);
+        if (isResidentSession(parsed)) {
+          setSession(parsed);
+          setView("home");
+        } else {
+          window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+        }
       }
+    } catch (error) {
+      console.error("Não foi possível restaurar a sessão do morador.", error);
+    } finally {
+      setSessionLoaded(true);
+    }
+  }, []);
 
+  async function signIn(credentials: { telefone: string; password: string }) {
+    const newSession = await loginResident(credentials.telefone, credentials.password);
+    window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(newSession));
+    setSession(newSession);
+    setView("home");
+  }
+
+  function signOut() {
+    try {
+      window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+    } catch (error) {
+      console.error("Não foi possível remover a sessão guardada.", error);
+    }
+    setSession(null);
+    setAlertStatus({ type: null, message: "" });
+    setView("entry");
+  }
+
+  async function startRequest(group: EmergencyContactGroup) {
+    if (!session) {
+      setView("entry");
       return;
     }
 
-    setAssaultStatus({ type: null, message: "" });
-    setKind(nextKind);
-    setDescription("");
-    setShareLocation(false);
-    setView("form");
+    setAlertStatus({
+      type: "loading",
+      message: "A obter localização (opcional) e a contactar os cinco contactos de emergência...",
+    });
+
+    try {
+      const location = await getOptionalLocation();
+      const result = await dispatchEmergencyAlert(session.token, group, location);
+      const locationNote = location ? "" : " A localização não foi partilhada.";
+      const message =
+        `SMS aceites: ${result.smsAccepted}/${result.totalContacts}. ` +
+        `Chamadas iniciadas: ${result.callsAccepted}/${result.totalContacts}.${locationNote}`;
+
+      if (result.smsAccepted === 5 && result.callsAccepted === 5) {
+        setAlertStatus({ type: "success", message });
+      } else if (result.smsAccepted > 0 || result.callsAccepted > 0) {
+        setAlertStatus({ type: "partial", message });
+      } else {
+        setAlertStatus({
+          type: "error",
+          message: `Nenhum SMS ou chamada foi aceite pelo fornecedor.${locationNote}`,
+        });
+      }
+    } catch (error) {
+      setAlertStatus({
+        type: "error",
+        message: error instanceof Error ? error.message : "Não foi possível enviar o alerta.",
+      });
+    }
   }
 
   function submitRequest(event: FormEvent<HTMLFormElement>) {
@@ -89,15 +135,12 @@ function BairroSeguro() {
 
   const back = () => setView("home");
 
-  if (view === "entry") {
-    return (
-      <Login
-        onSubmit={(event) => {
-          event.preventDefault();
-          setView("home");
-        }}
-      />
-    );
+  if (!sessionLoaded) {
+    return <main className="min-h-svh bg-entry-background" aria-busy="true" />;
+  }
+
+  if (!session) {
+    return <Login onSubmit={signIn} />;
   }
 
   return (
@@ -128,9 +171,15 @@ function BairroSeguro() {
         {view === "tracking" && (
           <Tracking number={requestNumber} kind={kind} onBack={() => setView("notices")} />
         )}
-        {view === "notices" && <NeighborhoodNotices />}
+        {view === "notices" && <NeighborhoodNotices token={session.token} />}
         {view === "profile" && (
-          <Profile onBack={back} />
+          <Profile
+            token={session.token}
+            residentName={session.resident.name}
+            residentPhone={session.resident.phone}
+            onBack={back}
+            onLogout={signOut}
+          />
         )}
       </div>
 
@@ -147,9 +196,35 @@ function BairroSeguro() {
         onProfile={() => setView("profile")}
       />
       <AssaultStatusToast
-        status={assaultStatus}
-        onDismiss={() => setAssaultStatus({ type: null, message: "" })}
+        status={alertStatus}
+        onDismiss={() => setAlertStatus({ type: null, message: "" })}
       />
     </main>
   );
+}
+
+function isResidentSession(value: unknown): value is ResidentSession {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+  const candidate = value as Partial<ResidentSession>;
+  return (
+    typeof candidate.token === "string" &&
+    typeof candidate.resident?.id === "number" &&
+    typeof candidate.resident.name === "string" &&
+    typeof candidate.resident.phone === "string"
+  );
+}
+
+function getOptionalLocation(): Promise<Location | undefined> {
+  if (!navigator.geolocation) {
+    return Promise.resolve(undefined);
+  }
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => resolve({ latitude: coords.latitude, longitude: coords.longitude }),
+      () => resolve(undefined),
+      { enableHighAccuracy: false, maximumAge: 60_000, timeout: 2_500 },
+    );
+  });
 }

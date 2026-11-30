@@ -2,9 +2,9 @@ import { CarFront, CircleAlert, HeartPulse, MapPin } from "lucide-react";
 
 import LocationMap from "@/components/LocationMap";
 import { Button } from "@/components/ui/button";
-import type { RequestKind } from "./types";
+import type { EmergencyContactGroup } from "./types";
 
-export default function Home({ onRequest }: { onRequest: (kind: RequestKind) => void }) {
+export default function Home({ onRequest }: { onRequest: (group: EmergencyContactGroup) => void }) {
   return (
     <section className="screen-arrive" aria-label="Início">
       <section className="mb-6" aria-label="Pedidos de emergência">
@@ -12,7 +12,7 @@ export default function Home({ onRequest }: { onRequest: (kind: RequestKind) => 
         <div className="grid grid-cols-2 gap-3">
           <Button
             type="button"
-            onClick={() => onRequest("Assaltos")}
+            onClick={() => onRequest("SOS")}
             className="h-32 flex-col gap-2 rounded-2xl border-0 bg-[#be1919] px-3 text-white shadow-[0_8px_18px_rgba(190,25,25,0.12)] hover:bg-[#aa1717]"
           >
             <CircleAlert className="size-7" strokeWidth={2.2} aria-hidden="true" />
@@ -22,7 +22,7 @@ export default function Home({ onRequest }: { onRequest: (kind: RequestKind) => 
 
           <Button
             type="button"
-            onClick={() => onRequest("Assaltos")}
+            onClick={() => onRequest("Acidente")}
             className="h-32 flex-col gap-2 rounded-2xl border-0 bg-[#2463d4] px-3 text-white shadow-[0_8px_18px_rgba(36,99,212,0.12)] hover:bg-[#1f57be]"
           >
             <CarFront className="size-7" strokeWidth={2.2} aria-hidden="true" />
@@ -32,7 +32,7 @@ export default function Home({ onRequest }: { onRequest: (kind: RequestKind) => 
 
           <Button
             type="button"
-            onClick={() => onRequest("Assaltos")}
+            onClick={() => onRequest("Saúde")}
             className="h-32 flex-col gap-2 rounded-2xl border-0 bg-[#16805a] px-3 text-white shadow-[0_8px_18px_rgba(22,128,90,0.12)] hover:bg-[#12734f]"
           >
             <HeartPulse className="size-7" strokeWidth={2.2} aria-hidden="true" />
@@ -42,7 +42,7 @@ export default function Home({ onRequest }: { onRequest: (kind: RequestKind) => 
 
           <Button
             type="button"
-            onClick={() => onRequest("Assaltos")}
+            onClick={() => onRequest("Ajuda")}
             className="h-32 flex-col gap-2 rounded-2xl border-0 bg-[#52627c] px-3 text-white shadow-[0_8px_18px_rgba(82,98,124,0.12)] hover:bg-[#46546a]"
           >
             <MapPin className="size-7" strokeWidth={2.2} aria-hidden="true" />

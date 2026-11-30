@@ -1,7 +1,7 @@
-import type { AssaultStatus } from "./types";
+import type { AlertStatus } from "./types";
 
 type AssaultStatusToastProps = {
-  status: AssaultStatus;
+  status: AlertStatus;
   onDismiss: () => void;
 };
 
@@ -20,7 +20,9 @@ export default function AssaultStatusToast({ status, onDismiss }: AssaultStatusT
             ? "border-green-200 bg-white"
             : status.type === "error"
               ? "border-red-200 bg-white"
-              : "border-blue-200 bg-white"
+              : status.type === "partial"
+                ? "border-amber-200 bg-white"
+                : "border-blue-200 bg-white"
         }`}
       >
         <div className="flex items-start gap-3">
@@ -30,7 +32,9 @@ export default function AssaultStatusToast({ status, onDismiss }: AssaultStatusT
                 ? "bg-green-100 text-green-600"
                 : status.type === "error"
                   ? "bg-red-100 text-red-600"
-                  : "bg-blue-100 text-blue-600"
+                  : status.type === "partial"
+                    ? "bg-amber-100 text-amber-700"
+                    : "bg-blue-100 text-blue-600"
             }`}
           >
             {status.type === "loading" ? (
@@ -69,14 +73,18 @@ export default function AssaultStatusToast({ status, onDismiss }: AssaultStatusT
                   ? "text-green-700"
                   : status.type === "error"
                     ? "text-red-700"
-                    : "text-blue-700"
+                    : status.type === "partial"
+                      ? "text-amber-800"
+                      : "text-blue-700"
               }`}
             >
               {status.type === "loading"
-                ? "A processar pedido"
+                ? "A enviar alerta"
                 : status.type === "success"
-                  ? "Pedido processado"
-                  : "Falha no envio"}
+                  ? "Alerta enviado"
+                  : status.type === "partial"
+                    ? "Alerta parcialmente enviado"
+                    : "Falha no envio"}
             </h3>
             <p className="mt-1 text-sm leading-relaxed text-gray-600">{status.message}</p>
             {status.type === "loading" && (

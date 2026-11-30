@@ -1,22 +1,37 @@
-import { createFileRoute } from "@tanstack/react-router";
-
-export const Route = createFileRoute("/login")({
-  component: RouteComponent,
-});
-
-function RouteComponent() {
-  return <div>Hello "/login"!</div>;
-}
-
-import { ArrowRight, Smartphone } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { ArrowRight, LockKeyhole, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import logo from "@/assets/logo.png";
+import { loginResident, SESSION_STORAGE_KEY } from "@/services/residentApi";
+
+export const Route = createFileRoute("/login")({
+  component: LoginRoute,
+});
 
 type LoginProps = {
-  onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
+  onSubmit: (credentials: { telefone: string; password: string }) => Promise<void>;
 };
 
 export default function Login({ onSubmit }: LoginProps) {
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setIsSubmitting(true);
+    setErrorMessage(null);
+    try {
+      await onSubmit({ telefone: phone, password });
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Não foi possível iniciar sessão.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
   return (
     <main className="relative flex min-h-svh items-center justify-center overflow-hidden bg-entry-background px-5 py-10 text-entry-foreground">
       <div className="pointer-events-none absolute -left-24 top-[-8rem] size-72 rounded-full bg-entry-accent/10 blur-3xl" />
@@ -43,13 +58,13 @@ export default function Login({ onSubmit }: LoginProps) {
           <div className="mb-5 size-11 rounded-2xl bg-entry-accent/10 p-3 text-entry-accent">
             <Smartphone className="size-5" />
           </div>
-          <h1 className="font-heading text-2xl font-bold tracking-tight">Entrar com o seu número</h1>
+          <h1 className="font-heading text-2xl font-bold tracking-tight">Entrar na sua conta</h1>
 
           <p className="mt-2 text-xs leading-relaxed text-entry-muted">
-            Sem conta e sem palavra-passe. Esta entrada abre apenas a demonstração do Bairro Seguro.
+            A conta e os contactos de emergência são ativados pela administração.
           </p>
 
-          <form onSubmit={onSubmit} className="mt-6 space-y-4">
+          <form onSubmit={submit} className="mt-6 space-y-4">
             <label
               className="block text-[10px] font-bold uppercase text-entry-muted"
               htmlFor="phone-number"
@@ -68,25 +83,73 @@ export default function Login({ onSubmit }: LoginProps) {
                   autoComplete="tel-national"
                   placeholder="923 456 789"
                   aria-label="Número de telemóvel"
+                  required
+                  value={phone}
+                  onChange={(event) => setPhone(event.target.value)}
                   className="min-w-0 flex-1 bg-transparent text-entry-foreground outline-none placeholder:text-entry-muted/70"
                 />
               </span>
             </label>
 
+            <label
+              className="block text-[10px] font-bold uppercase text-entry-muted"
+              htmlFor="resident-password"
+            >
+              Palavra-passe
+              <span className="mt-2 flex h-12 items-center rounded-xl border border-entry-border bg-entry-field px-3 text-sm font-normal normal-case text-entry-muted">
+                <LockKeyhole className="mr-3 size-4 shrink-0" />
+                <input
+                  id="resident-password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  minLength={12}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  className="min-w-0 flex-1 bg-transparent text-entry-foreground outline-none placeholder:text-entry-muted/70"
+                  placeholder="Mínimo de 12 caracteres"
+                />
+              </span>
+            </label>
+
+            {errorMessage && (
+              <p role="alert" className="rounded-xl bg-red-500/10 p-3 text-xs text-red-200">
+                {errorMessage}
+              </p>
+            )}
+
             <Button
               type="submit"
+              disabled={isSubmitting}
               className="h-11 w-full bg-entry-accent font-semibold text-entry-accent-foreground hover:bg-entry-accent/90"
             >
-              Entrar
+              {isSubmitting ? "A verificar..." : "Entrar"}
               <ArrowRight className="size-4" />
             </Button>
           </form>
 
           <p className="mt-4 text-center text-[11px] leading-relaxed text-entry-muted">
-            Nenhum código é enviado. O número não é verificado nem guardado.
+            Se ainda não tem conta, solicite a ativação à administração do Bairro Seguro.
+          </p>
+          <p className="mt-4 text-center text-[11px] text-entry-muted">
+            <Link to="/admin" className="font-semibold text-entry-accent hover:underline">
+              Acesso de administração
+            </Link>
           </p>
         </section>
       </div>
     </main>
   );
+}
+
+function LoginRoute() {
+  const navigate = useNavigate();
+
+  async function signIn(credentials: { telefone: string; password: string }) {
+    const session = await loginResident(credentials.telefone, credentials.password);
+    window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+    await navigate({ to: "/" });
+  }
+
+  return <Login onSubmit={signIn} />;
 }
