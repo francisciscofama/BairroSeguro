@@ -1,8 +1,21 @@
+import { lazy, Suspense, useEffect, useState } from "react";
 import { CarFront, CircleAlert, HeartPulse, MapPin } from "lucide-react";
 
-import LocationMap from "@/components/LocationMap";
 import { Button } from "@/components/ui/button";
 import type { EmergencyContactGroup } from "./types";
+
+const LocationMap = lazy(() => import("@/components/LocationMap"));
+
+function ClientMap() {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  if (!mounted) return <div className="h-64 rounded-xl bg-muted" />;
+  return (
+    <Suspense fallback={<div className="h-64 rounded-xl bg-muted" />}>
+      <LocationMap />
+    </Suspense>
+  );
+}
 
 export default function Home({ onRequest }: { onRequest: (group: EmergencyContactGroup) => void }) {
   return (
@@ -59,7 +72,7 @@ export default function Home({ onRequest }: { onRequest: (group: EmergencyContac
             Veja a sua localização, ruas e edifícios próximos.
           </p>
         </div>
-        <LocationMap />
+        <ClientMap />
       </section>
     </section>
   );
