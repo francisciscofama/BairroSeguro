@@ -26,6 +26,9 @@ export type AdminSession = {
   };
 };
 
+export type AlertMessageCategory = "sos" | "acidente" | "saude" | "ajuda";
+export type AlertMessages = Record<AlertMessageCategory, string>;
+
 export type ResidentAccount = {
   id: number;
   name: string;
@@ -81,6 +84,7 @@ type ApiPayload = {
   callsAccepted?: number;
   accepted?: number;
   error?: string;
+  mensagens?: Partial<AlertMessages>;
 };
 
 const categoryByGroup: Record<EmergencyContactGroup, string> = {
@@ -232,6 +236,33 @@ export async function reviewNeighborhoodNotice(
   await request(`/api/admin/notices/${encodeURIComponent(noticeId)}/review`, token, {
     method: "PATCH",
     body: JSON.stringify({ estado: status }),
+  });
+}
+
+export async function getAlertMessages(token: string): Promise<AlertMessages> {
+  const payload = await request<ApiPayload>("/api/admin/alert-messages", token);
+  const messages = payload.mensagens;
+  if (
+    !messages ||
+    typeof messages.sos !== "string" ||
+    typeof messages.acidente !== "string" ||
+    typeof messages.saude !== "string" ||
+    typeof messages.ajuda !== "string"
+  ) {
+    throw new Error("A resposta do servidor não contém todas as mensagens de alerta.");
+  }
+  return {
+    sos: messages.sos,
+    acidente: messages.acidente,
+    saude: messages.saude,
+    ajuda: messages.ajuda,
+  };
+}
+
+export async function saveAlertMessages(token: string, messages: AlertMessages): Promise<void> {
+  await request("/api/admin/alert-messages", token, {
+    method: "PUT",
+    body: JSON.stringify({ mensagens: messages }),
   });
 }
 

@@ -1,15 +1,19 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Check, LockKeyhole, LogOut, ShieldCheck, UserPlus, Users, X } from "lucide-react";
+import { Check, LockKeyhole, LogOut, Save, ShieldCheck, UserPlus, Users, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
   ADMIN_SESSION_STORAGE_KEY,
   createResident,
+  getAlertMessages,
   getPendingNotices,
   getResidents,
   loginAdmin,
   reviewNeighborhoodNotice,
+  saveAlertMessages,
+  type AlertMessageCategory,
+  type AlertMessages,
   type AdminSession,
   type NeighborhoodNoticeRecord,
   type ResidentAccount,
@@ -26,6 +30,12 @@ function AdminPage() {
   const [password, setPassword] = useState("");
   const [residents, setResidents] = useState<ResidentAccount[]>([]);
   const [pendingNotices, setPendingNotices] = useState<NeighborhoodNoticeRecord[]>([]);
+  const [alertMessages, setAlertMessages] = useState<AlertMessages>({
+    sos: "",
+    acidente: "",
+    saude: "",
+    ajuda: "",
+  });
   const [residentName, setResidentName] = useState("");
   const [residentPhone, setResidentPhone] = useState("");
   const [residentPassword, setResidentPassword] = useState("");
@@ -34,6 +44,9 @@ function AdminPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoadingResidents, setIsLoadingResidents] = useState(false);
   const [isLoadingNotices, setIsLoadingNotices] = useState(false);
+  const [isLoadingAlertMessages, setIsLoadingAlertMessages] = useState(false);
+  const [isSavingAlertMessages, setIsSavingAlertMessages] = useState(false);
+  const [alertMessagesError, setAlertMessagesError] = useState<string | null>(null);
   const [reviewingNoticeId, setReviewingNoticeId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -83,6 +96,35 @@ function AdminPage() {
           setIsLoadingResidents(false);
           setIsLoadingNotices(false);
         }
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [session]);
+
+  useEffect(() => {
+    if (!session) {
+      return;
+    }
+
+    let isCurrent = true;
+    setIsLoadingAlertMessages(true);
+    setAlertMessagesError(null);
+    getAlertMessages(session.token)
+      .then((messages) => {
+        if (isCurrent) setAlertMessages(messages);
+      })
+      .catch((error: unknown) => {
+        console.error("Não foi possível carregar as mensagens de alerta.", error);
+        if (isCurrent) {
+          setAlertMessagesError(
+            error instanceof Error ? error.message : "Não foi possível carregar as mensagens.",
+          );
+        }
+      })
+      .finally(() => {
+        if (isCurrent) setIsLoadingAlertMessages(false);
       });
 
     return () => {
@@ -160,6 +202,27 @@ function AdminPage() {
       setErrorMessage(error instanceof Error ? error.message : "Não foi possível rever o aviso.");
     } finally {
       setReviewingNoticeId(null);
+    }
+  }
+
+  async function submitAlertMessages(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!session) {
+      return;
+    }
+
+    setIsSavingAlertMessages(true);
+    setMessage(null);
+    setAlertMessagesError(null);
+    try {
+      await saveAlertMessages(session.token, alertMessages);
+      setMessage("Mensagens dos alertas atualizadas.");
+    } catch (error) {
+      setAlertMessagesError(
+        error instanceof Error ? error.message : "Não foi possível guardar as mensagens.",
+      );
+    } finally {
+      setIsSavingAlertMessages(false);
     }
   }
 
@@ -338,6 +401,64 @@ function AdminPage() {
             </div>
 
             <section className="mt-5 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="mb-4 flex items-center gap-2">
+                <ShieldCheck className="size-5 text-blue-700" aria-hidden="true" />
+                <div>
+                  <h2 className="font-heading text-lg font-bold">Mensagens dos alertas</h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Personalize o texto enviado por SMS e dito nas chamadas de cada tipo de alerta.
+                    O nome, telefone e localização são acrescentados automaticamente.
+                  </p>
+                </div>
+              </div>
+              {isLoadingAlertMessages ? (
+                <p role="status" className="text-sm text-slate-500">
+                  A carregar mensagens...
+                </p>
+              ) : (
+                <form onSubmit={submitAlertMessages} className="space-y-4">
+                  {alertMessageFields.map(({ category, label }) => (
+                    <label
+                      key={category}
+                      className="block text-sm font-semibold"
+                      htmlFor={`alert-message-${category}`}
+                    >
+                      {label}
+                      <textarea
+                        id={`alert-message-${category}`}
+                        required
+                        minLength={1}
+                        maxLength={500}
+                        rows={3}
+                        value={alertMessages[category]}
+                        onChange={(event) =>
+                          setAlertMessages((current) => ({
+                            ...current,
+                            [category]: event.target.value,
+                          }))
+                        }
+                        className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 p-3 font-normal outline-none focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-200"
+                      />
+                    </label>
+                  ))}
+                  {alertMessagesError && (
+                    <p role="alert" className="text-sm text-red-700">
+                      {alertMessagesError}
+                    </p>
+                  )}
+                  <Button
+                    type="submit"
+                    className="rounded-xl"
+                    disabled={isSavingAlertMessages || isLoadingAlertMessages}
+                  >
+                    <Save className="size-4" aria-hidden="true" />
+                    {isSavingAlertMessages ? "A guardar..." : "Guardar mensagens"}
+                  </Button>
+                </form>
+              )}
+            </section>
+
+            <section className="mt-5 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div>
                   <h2 className="font-heading text-lg font-bold">Avisos para aprovação</h2>
@@ -441,6 +562,13 @@ const noticeCategoryLabels: Record<string, string> = {
   situacoes_suspeitas: "Situações suspeitas",
   comunicados: "Comunicados da administração",
 };
+
+const alertMessageFields: Array<{ category: AlertMessageCategory; label: string }> = [
+  { category: "sos", label: "SOS" },
+  { category: "acidente", label: "Acidente" },
+  { category: "saude", label: "Saúde" },
+  { category: "ajuda", label: "Ajuda" },
+];
 
 function isAdminSession(value: unknown): value is AdminSession {
   if (!value || typeof value !== "object") {
