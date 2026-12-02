@@ -105,9 +105,15 @@ function BairroSeguro() {
       const location = await getOptionalLocation();
       const result = await dispatchEmergencyAlert(session.token, group, location);
       const locationNote = location ? "" : " A localização não foi partilhada.";
+      const deliveryErrors = [
+        result.smsError ? `SMS: ${result.smsError}` : "",
+        result.callsError ? `Chamadas: ${result.callsError}` : "",
+      ].filter(Boolean);
+      const deliveryNote = deliveryErrors.length ? ` ${deliveryErrors.join(" ")}` : "";
       const message =
         `SMS aceites: ${result.smsAccepted}/${result.totalContacts}. ` +
-        `Chamadas iniciadas: ${result.callsAccepted}/${result.totalContacts}.${locationNote}`;
+        `Chamadas iniciadas: ${result.callsAccepted}/${result.totalContacts}.` +
+        `${deliveryNote}${locationNote}`;
 
       if (result.smsAccepted === 5 && result.callsAccepted === 5) {
         setAlertStatus({ type: "success", message });
@@ -116,7 +122,7 @@ function BairroSeguro() {
       } else {
         setAlertStatus({
           type: "error",
-          message: `Nenhum SMS ou chamada foi aceite pelo fornecedor.${locationNote}`,
+          message: `Nenhum SMS ou chamada foi aceite pelo fornecedor.${deliveryNote}${locationNote}`,
         });
       }
     } catch (error) {

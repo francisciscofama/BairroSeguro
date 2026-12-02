@@ -49,6 +49,8 @@ export type EmergencyAlertResult = {
   totalContacts: number;
   smsAccepted: number;
   callsAccepted: number;
+  smsError?: string;
+  callsError?: string;
 };
 
 type ApiPayload = {
@@ -77,6 +79,8 @@ type ApiPayload = {
   totalContacts?: number;
   smsAccepted?: number;
   callsAccepted?: number;
+  accepted?: number;
+  error?: string;
 };
 
 const categoryByGroup: Record<EmergencyContactGroup, string> = {
@@ -279,24 +283,51 @@ export async function dispatchEmergencyAlert(
   group: EmergencyContactGroup,
   location?: { latitude: number; longitude: number },
 ): Promise<EmergencyAlertResult> {
-  const payload = await request<ApiPayload>("/api/alerts/dispatch", token, {
-    method: "POST",
-    body: JSON.stringify({
-      categoria: categoryByGroup[group],
-      ...location,
-    }),
-  });
-  if (
-    typeof payload.totalContacts !== "number" ||
-    typeof payload.smsAccepted !== "number" ||
-    typeof payload.callsAccepted !== "number"
-  ) {
-    throw new Error("O servidor devolveu um resultado de alerta inválido.");
+  const body = JSON.stringify({ categoria: categoryByGroup[group], ...location });
+  const dispatchChannel = async (path: string) => {
+    const payload = await request<ApiPayload>(path, token, { method: "POST", body });
+    if (typeof payload.totalContacts !== "number" || typeof payload.accepted !== "number") {
+      throw new Error("O servidor devolveu um resultado de alerta inválido.");
+    }
+    return payload;
+  };
+  const [smsResult, callResult] = await Promise.allSettled([
+    dispatchChannel("/api/alerts/sms"),
+    dispatchChannel("/api/alerts/call"),
+  ]);
+
+  if (smsResult.status === "rejected" && callResult.status === "rejected") {
+    const smsError =
+      smsResult.reason instanceof Error ? smsResult.reason.message : "Falha no envio de SMS.";
+    const callError =
+      callResult.reason instanceof Error
+        ? callResult.reason.message
+        : "Falha ao iniciar as chamadas.";
+    throw new Error(`SMS: ${smsError} Chamadas: ${callError}`);
   }
+
+  const smsPayload = smsResult.status === "fulfilled" ? smsResult.value : null;
+  const callPayload = callResult.status === "fulfilled" ? callResult.value : null;
+  const totalContacts = smsPayload?.totalContacts ?? callPayload?.totalContacts ?? 0;
+  const smsError =
+    smsResult.status === "rejected"
+      ? smsResult.reason instanceof Error
+        ? smsResult.reason.message
+        : "Falha no envio de SMS."
+      : smsPayload?.error;
+  const callsError =
+    callResult.status === "rejected"
+      ? callResult.reason instanceof Error
+        ? callResult.reason.message
+        : "Falha ao iniciar as chamadas."
+      : callPayload?.error;
+
   return {
-    totalContacts: payload.totalContacts,
-    smsAccepted: payload.smsAccepted,
-    callsAccepted: payload.callsAccepted,
+    totalContacts,
+    smsAccepted: smsPayload?.accepted ?? 0,
+    callsAccepted: callPayload?.accepted ?? 0,
+    ...(smsError ? { smsError } : {}),
+    ...(callsError ? { callsError } : {}),
   };
 }
 

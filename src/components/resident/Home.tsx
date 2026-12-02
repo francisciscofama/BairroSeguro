@@ -1,8 +1,43 @@
+import { useEffect, useState, type ComponentType } from "react";
 import { CarFront, CircleAlert, HeartPulse, MapPin } from "lucide-react";
 
-import LocationMap from "@/components/LocationMap";
 import { Button } from "@/components/ui/button";
 import type { EmergencyContactGroup } from "./types";
+
+function ClientLocationMap() {
+  const [Map, setMap] = useState<ComponentType | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    import("@/components/LocationMap")
+      .then((module) => {
+        if (active) setMap(() => module.default);
+      })
+      .catch((error: unknown) => {
+        console.error("Não foi possível carregar o mapa.", error);
+        if (active) setLoadFailed(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (loadFailed) {
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        Não foi possível carregar o mapa neste momento.
+      </p>
+    );
+  }
+
+  return Map ? (
+    <Map />
+  ) : (
+    <div className="h-[360px] w-full animate-pulse rounded-2xl bg-muted sm:h-[420px]" />
+  );
+}
 
 export default function Home({ onRequest }: { onRequest: (group: EmergencyContactGroup) => void }) {
   return (
@@ -59,7 +94,7 @@ export default function Home({ onRequest }: { onRequest: (group: EmergencyContac
             Veja a sua localização, ruas e edifícios próximos.
           </p>
         </div>
-        <LocationMap />
+        <ClientLocationMap />
       </section>
     </section>
   );
