@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 
 import AssaultStatusToast from "@/components/resident/AssaultStatusToast";
+import BSeguroTV from "@/components/resident/BSeguroTV";
 import BottomNavigation from "@/components/resident/BottomNavigation";
 import Home from "@/components/resident/Home";
 import NeighborhoodNotices from "@/components/resident/NeighborhoodNotices";
@@ -19,7 +20,7 @@ import {
 } from "@/services/residentApi";
 import Login from "./login";
 
-type View = "entry" | "home" | "form" | "sent" | "tracking" | "notices" | "profile";
+type View = "entry" | "home" | "form" | "sent" | "tracking" | "notices" | "tv" | "profile";
 type Location = { latitude: number; longitude: number };
 
 export const Route = createFileRoute("/")({
@@ -178,6 +179,7 @@ function BairroSeguro() {
           <Tracking number={requestNumber} kind={kind} onBack={() => setView("notices")} />
         )}
         {view === "notices" && <NeighborhoodNotices token={session.token} />}
+        {view === "tv" && <BSeguroTV />}
         {view === "profile" && (
           <Profile
             token={session.token}
@@ -193,12 +195,15 @@ function BairroSeguro() {
         active={
           view === "notices" || view === "tracking" || view === "sent"
             ? "notices"
-            : view === "profile"
-              ? "profile"
-              : "home"
+            : view === "tv"
+              ? "tv"
+              : view === "profile"
+                ? "profile"
+                : "home"
         }
         onHome={back}
         onNotices={() => setView("notices")}
+        onTv={() => setView("tv")}
         onProfile={() => setView("profile")}
       />
       <AssaultStatusToast
