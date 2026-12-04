@@ -87,6 +87,29 @@ const channels: Channel[] = [
     streamUrl: "https://player.kick.com/tpa2",
     playback: "embed",
   },
+  {
+    id: "euronews",
+    number: 7,
+    name: "Euronews",
+    logo: "https://www.euronews.com/favicon.ico",
+    initials: "EN",
+    color: "bg-sky-600",
+    categories: ["Mundo", "Economia", "Ciência"],
+    streamUrl: "https://www.youtube-nocookie.com/embed/pykpO5kQJ98",
+    playback: "youtube",
+  },
+  {
+    id: "bbc",
+    number: 8,
+    name: "BBC News",
+    logo: "https://www.bbc.com/favicon.ico",
+    initials: "BBC",
+    color: "bg-red-700",
+    categories: ["Mundo", "Economia", "Ciência"],
+    streamUrl:
+      "https://www.youtube-nocookie.com/embed/live_stream?channel=UC16niRr50-MSBwiO3YDb3RA",
+    playback: "youtube",
+  },
 ];
 
 export default function BSeguroTV() {
