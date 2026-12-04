@@ -183,7 +183,7 @@ export default function BSeguroTV() {
               playsInline
               preload="none"
               aria-label={`Transmissão em direto de ${selectedChannel.name}`}
-              className="aspect-video w-full bg-black"
+              className="aspect-[4/5] w-full bg-black"
             />
           ) : (
             <iframe
@@ -193,7 +193,7 @@ export default function BSeguroTV() {
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               allowFullScreen
               referrerPolicy="strict-origin-when-cross-origin"
-              className="aspect-video w-full border-0"
+              className="aspect-[4/5] w-full border-0"
             />
           )}
         </div>
