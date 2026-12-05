@@ -1,33 +1,48 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
-  Building2,
   Check,
   Clock3,
-  Droplet,
-  MapPin,
   Megaphone,
+  MessageCircle,
+  MoreVertical,
+  Pencil,
   Plus,
-  Search,
-  ShieldAlert,
-  UserRound,
+  ThumbsUp,
+  Trash2,
+  MapPin,
 } from "lucide-react";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   createNeighborhoodNotice,
+  deleteNeighborhoodNotice,
   getNeighborhoodNotices,
+  reactToNeighborhoodNotice,
   type NeighborhoodNoticeRecord,
+  updateNeighborhoodNotice,
 } from "@/services/residentApi";
 
 const STORAGE_KEY = "bairro-seguro:avisos";
 
 const noticeCategories = [
-  { name: "Água ou energia", icon: Droplet },
-  { name: "Cortes de estrada", icon: MapPin },
-  { name: "Objectos perdidos", icon: Search },
-  { name: "Pessoas desaparecidas", icon: UserRound },
-  { name: "Situações suspeitas", icon: ShieldAlert },
-  { name: "Comunicados da administração", icon: Building2 },
+  { name: "Avisos", icon: Megaphone },
+  { name: "Diversos", icon: MapPin },
 ] as const;
 
 type NoticeCategory = (typeof noticeCategories)[number]["name"];
@@ -40,18 +55,18 @@ type NeighborhoodNotice = {
   category: NoticeCategory;
   description: string;
   location: string;
+  whatsapp?: string;
   createdAt: string;
   status: "pending" | "approved" | "rejected";
   author?: string;
+  isOwner?: boolean;
+  reactions: { util: number; interessado: number; confirmar: number };
+  myReaction: "util" | "interessado" | "confirmar" | null;
 };
 
 const categoryToSlug: Record<NoticeCategory, string> = {
-  "Água ou energia": "agua_energia",
-  "Cortes de estrada": "cortes_estrada",
-  "Objectos perdidos": "objetos_perdidos",
-  "Pessoas desaparecidas": "pessoas_desaparecidas",
-  "Situações suspeitas": "situacoes_suspeitas",
-  "Comunicados da administração": "comunicados",
+  Avisos: "avisos",
+  Diversos: "diversos",
 };
 
 const slugToCategory = Object.fromEntries(
@@ -64,10 +79,22 @@ function isLegacyNotice(value: unknown): value is Omit<NeighborhoodNotice, "clie
   }
 
   const notice = value as Partial<NeighborhoodNotice>;
+  const legacyCategories = [
+    ...noticeCategories.map(({ name }) => name),
+    "Água ou energia",
+    "Cortes de estrada",
+    "Objectos perdidos",
+    "Pessoas desaparecidas",
+    "Situações suspeitas",
+    "Comunicados da administração",
+    "Oportunidades",
+    "Negócios",
+    "Emprego",
+  ];
   return (
     typeof notice.id === "string" &&
     typeof notice.title === "string" &&
-    noticeCategories.some(({ name }) => name === notice.category) &&
+    legacyCategories.some((name) => name === notice.category) &&
     typeof notice.description === "string" &&
     typeof notice.location === "string" &&
     typeof notice.createdAt === "string" &&
@@ -76,7 +103,10 @@ function isLegacyNotice(value: unknown): value is Omit<NeighborhoodNotice, "clie
 }
 
 function fromApiNotice(notice: NeighborhoodNoticeRecord): NeighborhoodNotice {
-  const category = slugToCategory[notice.category];
+  const diverseSlugs = ["oportunidades", "negocios", "emprego"];
+  const category =
+    slugToCategory[notice.category] ??
+    (diverseSlugs.includes(notice.category) ? "Diversos" : "Avisos");
   if (!category) {
     throw new Error("O servidor devolveu uma categoria de aviso desconhecida.");
   }
@@ -84,6 +114,8 @@ function fromApiNotice(notice: NeighborhoodNoticeRecord): NeighborhoodNotice {
     ...notice,
     clientId: notice.clientId ?? notice.id,
     category,
+    reactions: notice.reactions ?? { util: 0, interessado: 0, confirmar: 0 },
+    myReaction: notice.myReaction ?? null,
   };
 }
 
@@ -93,13 +125,18 @@ export default function NeighborhoodNotices({ token }: { token: string }) {
   const [noticeError, setNoticeError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingNoticeId, setEditingNoticeId] = useState<string | null>(null);
+  const [noticeToDelete, setNoticeToDelete] = useState<NeighborhoodNotice | null>(null);
+  const [isDeletingNotice, setIsDeletingNotice] = useState(false);
   const [filter, setFilter] = useState<NoticeFilter>("Todos");
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<NoticeCategory>(noticeCategories[0].name);
   const [description, setDescription] = useState("");
   const [location, setLocation] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
   const [confirmation, setConfirmation] = useState(false);
   const [submittedMessage, setSubmittedMessage] = useState("");
+  const noticeFormRef = useRef<HTMLFormElement | null>(null);
 
   useEffect(() => {
     let isCurrent = true;
@@ -135,12 +172,19 @@ export default function NeighborhoodNotices({ token }: { token: string }) {
         if (legacyNotices.length > 0) {
           try {
             for (const notice of legacyNotices) {
+              const legacyDiverseCategories = ["Oportunidades", "Negócios", "Emprego"];
+              const migratedCategory: NoticeCategory = legacyDiverseCategories.includes(
+                notice.category,
+              )
+                ? "Diversos"
+                : "Avisos";
               await createNeighborhoodNotice(token, {
                 clientId: notice.id,
-                category: categoryToSlug[notice.category],
+                category: categoryToSlug[migratedCategory],
                 title: notice.title,
                 description: notice.description,
                 location: notice.location,
+                whatsapp: "",
               });
             }
             window.localStorage.removeItem(STORAGE_KEY);
@@ -180,6 +224,12 @@ export default function NeighborhoodNotices({ token }: { token: string }) {
     };
   }, [token]);
 
+  useEffect(() => {
+    if (isFormOpen) {
+      noticeFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [isFormOpen]);
+
   const filteredNotices = useMemo(
     () => notices.filter((notice) => filter === "Todos" || notice.category === filter),
     [filter, notices],
@@ -199,59 +249,103 @@ export default function NeighborhoodNotices({ token }: { token: string }) {
     setIsSubmitting(true);
     setNoticeError(null);
     setSubmittedMessage("");
-    const clientId = crypto.randomUUID();
+    const noticeFields = {
+      category: categoryToSlug[category],
+      title: trimmedTitle,
+      description: trimmedDescription,
+      location: location.trim(),
+      whatsapp: whatsapp.trim(),
+    };
     try {
-      const createdNotice = await createNeighborhoodNotice(token, {
-        clientId,
-        category: categoryToSlug[category],
-        title: trimmedTitle,
-        description: trimmedDescription,
-        location: location.trim(),
-      });
-      setNotices((current) => [fromApiNotice(createdNotice), ...current]);
+      if (editingNoticeId) {
+        const updatedNotice = await updateNeighborhoodNotice(token, editingNoticeId, noticeFields);
+        const normalizedNotice = fromApiNotice(updatedNotice);
+        setNotices((current) =>
+          current.map((notice) => (notice.id === editingNoticeId ? normalizedNotice : notice)),
+        );
+        setSubmittedMessage("Publicação editada e enviada para revisão.");
+      } else {
+        const createdNotice = await createNeighborhoodNotice(token, {
+          ...noticeFields,
+          clientId: crypto.randomUUID(),
+        });
+        setNotices((current) => [fromApiNotice(createdNotice), ...current]);
+        setSubmittedMessage("Aviso enviado para revisão da administração.");
+      }
+
       setTitle("");
       setDescription("");
       setLocation("");
+      setWhatsapp("");
       setConfirmation(false);
+      setEditingNoticeId(null);
       setIsFormOpen(false);
-      setSubmittedMessage("Aviso enviado para revisão da administração.");
     } catch (error) {
-      setNoticeError(error instanceof Error ? error.message : "Não foi possível enviar o aviso.");
+      setNoticeError(
+        error instanceof Error
+          ? error.message
+          : editingNoticeId
+            ? "Não foi possível editar a publicação."
+            : "Não foi possível enviar o aviso.",
+      );
     } finally {
       setIsSubmitting(false);
     }
   }
 
+  async function reactNotice(noticeId: string, reaction: "util" | "interessado" | "confirmar") {
+    try {
+      const result = await reactToNeighborhoodNotice(token, noticeId, reaction);
+      setNotices((current) =>
+        current.map((notice) =>
+          notice.id === noticeId
+            ? { ...notice, reactions: result.reactions, myReaction: result.myReaction }
+            : notice,
+        ),
+      );
+    } catch (error) {
+      setNoticeError(error instanceof Error ? error.message : "Não foi possível reagir.");
+    }
+  }
+
+  function editNotice(notice: NeighborhoodNotice) {
+    setEditingNoticeId(notice.id);
+    setTitle(notice.title);
+    setCategory(notice.category);
+    setDescription(notice.description);
+    setLocation(notice.location);
+    setWhatsapp(notice.whatsapp ?? "");
+    setConfirmation(false);
+    setNoticeError(null);
+    setSubmittedMessage("");
+    setIsFormOpen(true);
+  }
+
+  async function confirmRemoveNotice() {
+    const noticeBeingRemoved = noticeToDelete;
+    if (!noticeBeingRemoved) {
+      return;
+    }
+
+    setIsDeletingNotice(true);
+    setNoticeError(null);
+    try {
+      await deleteNeighborhoodNotice(token, noticeBeingRemoved.id);
+      setNotices((current) => current.filter((notice) => notice.id !== noticeBeingRemoved.id));
+      setNoticeToDelete(null);
+      setSubmittedMessage("Publicação removida.");
+    } catch (error) {
+      setNoticeToDelete(null);
+      setNoticeError(
+        error instanceof Error ? error.message : "Não foi possível remover a publicação.",
+      );
+    } finally {
+      setIsDeletingNotice(false);
+    }
+  }
+
   return (
     <section className="resident-notices screen-arrive" aria-label="Avisos do bairro">
-      <header className="relative mb-5 overflow-hidden rounded-3xl bg-gradient-to-br from-blue-700 via-blue-600 to-indigo-700 p-5 text-white shadow-[0_14px_32px_rgba(37,99,235,0.2)]">
-        <div className="absolute -right-7 -top-10 size-36 rounded-full border-[18px] border-white/10" />
-        <div className="relative flex items-start justify-between gap-3">
-          <div>
-            <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-blue-100">
-              <Megaphone className="size-4" aria-hidden="true" /> Comunidade
-            </p>
-            <h1 className="mt-3 font-heading text-2xl font-bold tracking-tight">
-              Avisos do bairro
-            </h1>
-            <p className="mt-1 text-sm leading-relaxed text-blue-100">
-              Informações úteis partilhadas pelos moradores.
-            </p>
-          </div>
-          <span className="shrink-0 rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-bold text-white ring-1 ring-white/20">
-            Com revisão
-          </span>
-        </div>
-      </header>
-
-      <div className="mb-5 flex items-start gap-3 rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 to-white p-4 text-blue-950">
-        <Megaphone className="mt-0.5 size-5 shrink-0 text-blue-700" aria-hidden="true" />
-        <p className="text-xs leading-relaxed">
-          Os avisos são enviados para revisão da administração. Só os avisos aprovados ficam
-          visíveis aos moradores.
-        </p>
-      </div>
-
       {noticeError && (
         <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">
           {noticeError}
@@ -272,27 +366,31 @@ export default function NeighborhoodNotices({ token }: { token: string }) {
         </p>
       )}
 
-      <Button
+      <button
         type="button"
         onClick={() => {
           setIsFormOpen((open) => !open);
           setSubmittedMessage("");
         }}
-        className="mb-5 h-12 w-full rounded-xl font-bold"
+        className="fixed bottom-24 z-20 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200"
+        style={{ right: "max(calc((100vw - 520px) / 2 + 1.25rem), 1.25rem)" }}
+        aria-label={isFormOpen ? "Fechar formulário de publicação" : "Publicar um aviso"}
         aria-expanded={isFormOpen}
         aria-controls="notice-form"
       >
-        <Plus className="size-4" aria-hidden="true" />
-        {isFormOpen ? "Fechar formulário" : "Publicar um aviso"}
-      </Button>
+        <Plus className="size-6" aria-hidden="true" />
+      </button>
 
       {isFormOpen && (
         <form
+          ref={noticeFormRef}
           id="notice-form"
           onSubmit={submitNotice}
-          className="mb-6 space-y-4 rounded-2xl border border-blue-100 bg-white p-4 shadow-[0_8px_24px_rgba(30,64,175,0.07)]"
+          className="mb-6 scroll-mt-4 space-y-4 rounded-2xl border border-blue-100 bg-white p-4 shadow-[0_8px_24px_rgba(30,64,175,0.07)]"
         >
-          <h2 className="font-heading text-lg font-bold text-slate-900">Novo aviso</h2>
+          <h2 className="font-heading text-lg font-bold text-slate-900">
+            {editingNoticeId ? "Editar publicação" : "Novo aviso"}
+          </h2>
           <label className="block text-sm font-semibold" htmlFor="notice-title">
             Título
             <input
@@ -334,6 +432,23 @@ export default function NeighborhoodNotices({ token }: { token: string }) {
             />
           </label>
 
+          <label className="block text-sm font-semibold" htmlFor="notice-whatsapp">
+            WhatsApp (opcional)
+            <input
+              id="notice-whatsapp"
+              type="tel"
+              inputMode="tel"
+              maxLength={30}
+              value={whatsapp}
+              onChange={(event) => setWhatsapp(event.target.value)}
+              placeholder="923 456 789 ou +244 923 456 789"
+              className="mt-1.5 h-11 w-full rounded-xl border border-blue-100 bg-slate-50/70 px-3 text-sm font-normal outline-none transition focus-visible:border-blue-400 focus-visible:ring-2 focus-visible:ring-blue-200"
+            />
+            <span className="mt-1 block text-xs font-normal text-muted-foreground">
+              Se preencher, o número ficará visível para os moradores nesta publicação.
+            </span>
+          </label>
+
           <label className="block text-sm font-semibold" htmlFor="notice-description">
             Detalhes
             <textarea
@@ -352,8 +467,8 @@ export default function NeighborhoodNotices({ token }: { token: string }) {
           </label>
 
           <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3 text-xs leading-relaxed text-blue-950">
-            Não inclua números de telefone, moradas particulares, fotografias ou acusações não
-            confirmadas. Em perigo imediato, use o botão SOS.
+            Não inclua números de telefone nos detalhes, moradas particulares, fotografias ou
+            acusações não confirmadas. Em perigo imediato, use o botão SOS.
           </div>
 
           <label className="flex cursor-pointer items-start gap-2 text-xs leading-relaxed text-muted-foreground">
@@ -372,82 +487,139 @@ export default function NeighborhoodNotices({ token }: { token: string }) {
             className="h-11 w-full rounded-xl font-bold"
             disabled={isSubmitting}
           >
-            {isSubmitting ? "A enviar..." : "Enviar para revisão"}
+            {isSubmitting
+              ? editingNoticeId
+                ? "A guardar..."
+                : "A enviar..."
+              : editingNoticeId
+                ? "Guardar alterações"
+                : "Enviar para revisão"}
           </Button>
           <p className="text-center text-xs text-muted-foreground">
-            O aviso só fica público após revisão da administração.
+            {editingNoticeId
+              ? "A publicação editada voltará para revisão da administração."
+              : "O aviso só fica público após revisão da administração."}
           </p>
         </form>
       )}
 
-      <div className="-mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-2">
-        {(["Todos", ...noticeCategories.map(({ name }) => name)] as NoticeFilter[]).map((item) => (
-          <button
-            key={item}
-            type="button"
-            onClick={() => setFilter(item)}
-            aria-pressed={filter === item}
-            className={`shrink-0 rounded-full border px-3 py-2 text-xs font-semibold transition-colors ${
-              filter === item
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-border bg-card text-muted-foreground hover:bg-muted"
-            }`}
-          >
-            {item}
-          </button>
-        ))}
+      <div
+        className="notice-feed-scroll max-h-[70vh] overflow-y-auto overscroll-contain pr-1"
+        tabIndex={0}
+        aria-label="Feed de publicações"
+      >
+        <div className="-mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-2">
+          {(["Todos", ...noticeCategories.map(({ name }) => name)] as NoticeFilter[]).map(
+            (item) => (
+              <button
+                key={item}
+                type="button"
+                onClick={() => setFilter(item)}
+                aria-pressed={filter === item}
+                className={`shrink-0 rounded-full border px-3 py-2 text-xs font-semibold transition-colors ${
+                  filter === item
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-card text-muted-foreground hover:bg-muted"
+                }`}
+              >
+                {item}
+              </button>
+            ),
+          )}
+        </div>
+
+        <section aria-labelledby="published-notices-title">
+          <h2 id="published-notices-title" className="font-heading text-base font-bold">
+            Avisos publicados
+          </h2>
+          {approvedNotices.length > 0 ? (
+            <NoticeList
+              notices={approvedNotices}
+              statusLabel="Publicado"
+              statusClass="bg-green-50 text-green-800"
+              onReact={reactNotice}
+              onEdit={editNotice}
+              onDelete={setNoticeToDelete}
+            />
+          ) : (
+            !isLoadingNotices && (
+              <div className="mt-3 flex min-h-36 flex-col items-center justify-center rounded-2xl border border-dashed border-blue-200 bg-gradient-to-br from-blue-50/80 to-white px-5 py-6 text-center">
+                <span className="mb-3 flex size-11 items-center justify-center rounded-2xl bg-blue-100 text-blue-700">
+                  <Megaphone className="size-5" aria-hidden="true" />
+                </span>
+                <p className="text-sm font-semibold">Ainda não há avisos públicos</p>
+                <p className="mt-1 max-w-xs text-xs leading-relaxed text-muted-foreground">
+                  Os avisos aparecem aqui depois de serem aprovados pela administração.
+                </p>
+              </div>
+            )
+          )}
+        </section>
+
+        {pendingNotices.length > 0 && (
+          <section className="mt-6" aria-labelledby="pending-notices-title">
+            <h2 id="pending-notices-title" className="font-heading text-base font-bold">
+              A aguardar revisão
+            </h2>
+            <NoticeList
+              notices={pendingNotices}
+              statusLabel="Em revisão"
+              statusClass="bg-blue-50 text-blue-800"
+              onReact={reactNotice}
+              onEdit={editNotice}
+              onDelete={setNoticeToDelete}
+            />
+          </section>
+        )}
+
+        {rejectedNotices.length > 0 && (
+          <section className="mt-6" aria-labelledby="rejected-notices-title">
+            <h2 id="rejected-notices-title" className="font-heading text-base font-bold">
+              Não aprovados
+            </h2>
+            <NoticeList
+              notices={rejectedNotices}
+              statusLabel="Não aprovado"
+              statusClass="bg-red-50 text-red-800"
+              onReact={reactNotice}
+              onEdit={editNotice}
+              onDelete={setNoticeToDelete}
+            />
+          </section>
+        )}
       </div>
 
-      <section aria-labelledby="published-notices-title">
-        <h2 id="published-notices-title" className="font-heading text-base font-bold">
-          Avisos publicados
-        </h2>
-        {approvedNotices.length > 0 ? (
-          <NoticeList
-            notices={approvedNotices}
-            statusLabel="Publicado"
-            statusClass="bg-green-50 text-green-800"
-          />
-        ) : (
-          !isLoadingNotices && (
-            <div className="mt-3 flex min-h-36 flex-col items-center justify-center rounded-2xl border border-dashed border-blue-200 bg-gradient-to-br from-blue-50/80 to-white px-5 py-6 text-center">
-              <span className="mb-3 flex size-11 items-center justify-center rounded-2xl bg-blue-100 text-blue-700">
-                <Megaphone className="size-5" aria-hidden="true" />
-              </span>
-              <p className="text-sm font-semibold">Ainda não há avisos públicos</p>
-              <p className="mt-1 max-w-xs text-xs leading-relaxed text-muted-foreground">
-                Os avisos aparecem aqui depois de serem aprovados pela administração.
-              </p>
-            </div>
-          )
-        )}
-      </section>
-
-      {pendingNotices.length > 0 && (
-        <section className="mt-6" aria-labelledby="pending-notices-title">
-          <h2 id="pending-notices-title" className="font-heading text-base font-bold">
-            A aguardar revisão
-          </h2>
-          <NoticeList
-            notices={pendingNotices}
-            statusLabel="Em revisão"
-            statusClass="bg-blue-50 text-blue-800"
-          />
-        </section>
-      )}
-
-      {rejectedNotices.length > 0 && (
-        <section className="mt-6" aria-labelledby="rejected-notices-title">
-          <h2 id="rejected-notices-title" className="font-heading text-base font-bold">
-            Não aprovados
-          </h2>
-          <NoticeList
-            notices={rejectedNotices}
-            statusLabel="Não aprovado"
-            statusClass="bg-red-50 text-red-800"
-          />
-        </section>
-      )}
+      <AlertDialog
+        open={noticeToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open && !isDeletingNotice) {
+            setNoticeToDelete(null);
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remover publicação?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta ação remove permanentemente a publicação
+              {noticeToDelete ? ` “${noticeToDelete.title}”` : ""}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDeletingNotice}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isDeletingNotice}
+              onClick={(event) => {
+                event.preventDefault();
+                void confirmRemoveNotice();
+              }}
+              className="bg-red-600 text-white hover:bg-red-700"
+            >
+              {isDeletingNotice ? "A remover..." : "Remover"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }
@@ -456,27 +628,99 @@ function NoticeList({
   notices,
   statusLabel,
   statusClass,
+  onReact,
+  onEdit,
+  onDelete,
 }: {
   notices: NeighborhoodNotice[];
   statusLabel: string;
   statusClass: string;
+  onReact: (noticeId: string, reaction: "util" | "interessado" | "confirmar") => void;
+  onEdit: (notice: NeighborhoodNotice) => void;
+  onDelete: (notice: NeighborhoodNotice) => void;
 }) {
   return (
     <ul className="mt-3 space-y-3">
       {notices.map((notice) => {
         const Icon =
           noticeCategories.find(({ name }) => name === notice.category)?.icon ?? Megaphone;
+        const isAviso = notice.category === "Avisos";
 
         return (
           <li key={notice.id}>
-            <article className="rounded-2xl border border-blue-100 bg-white p-4 shadow-[0_4px_18px_rgba(30,64,175,0.05)]">
+            <article className="rounded-2xl border border-blue-200 bg-blue-50/80 p-4 shadow-[0_4px_18px_rgba(30,64,175,0.05)]">
               <div className="flex items-start gap-3">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700 ring-1 ring-blue-100">
+                <span
+                  className={`flex size-10 shrink-0 items-center justify-center rounded-xl ring-1 ${
+                    isAviso
+                      ? "bg-red-100 text-red-800 ring-red-200"
+                      : "bg-blue-100 text-blue-700 ring-blue-200"
+                  }`}
+                >
                   <Icon className="size-5" aria-hidden="true" />
                 </span>
                 <div className="min-w-0 flex-1">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-800">
+                        {(notice.author?.trim().charAt(0) || "M").toUpperCase()}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-bold text-slate-900">
+                          {notice.author?.trim() || "Morador"}
+                        </p>
+                        <time
+                          className="block text-[10px] text-muted-foreground"
+                          dateTime={notice.createdAt}
+                        >
+                          {new Intl.DateTimeFormat("pt-PT", {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                          }).format(new Date(notice.createdAt))}
+                        </time>
+                      </div>
+                    </div>
+                    {notice.whatsapp && (
+                      <a
+                        href={`https://wa.me/${notice.whatsapp.replace(/\D/g, "")}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-green-600 px-2.5 text-[11px] font-bold text-white transition-colors hover:bg-green-700"
+                        aria-label={`Contactar ${notice.author?.trim() || "morador"} pelo WhatsApp`}
+                      >
+                        <MessageCircle className="size-3.5" aria-hidden="true" />
+                        WhatsApp
+                      </a>
+                    )}
+                    {notice.isOwner && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            aria-label={`Opções da publicação de ${notice.author?.trim() || "morador"}`}
+                            className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          >
+                            <MoreVertical className="size-5" aria-hidden="true" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onSelect={() => onEdit(notice)}>
+                            <Pencil aria-hidden="true" />
+                            Editar
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => onDelete(notice)}
+                            className="text-red-600 focus:text-red-600"
+                          >
+                            <Trash2 aria-hidden="true" />
+                            Remover
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[11px] font-semibold text-primary">
+                    <span className="text-[11px] font-semibold text-blue-800">
                       {notice.category}
                     </span>
                     <span
@@ -498,16 +742,42 @@ function NoticeList({
                   <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">
                     {notice.description}
                   </p>
-                  <time
-                    className="mt-3 block text-[11px] text-muted-foreground"
-                    dateTime={notice.createdAt}
-                  >
-                    Enviado{" "}
-                    {new Intl.DateTimeFormat("pt-PT", {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    }).format(new Date(notice.createdAt))}
-                  </time>
+                  {statusLabel === "Publicado" && (
+                    <div className="mt-3 flex items-center gap-2 border-t border-slate-100 pt-3">
+                      {(
+                        [
+                          ["util", "Útil"],
+                          ["interessado", "Interessado"],
+                          ["confirmar", "Confirmar"],
+                        ] as const
+                      ).map(([reaction, label]) => {
+                        const isActive = notice.myReaction === reaction;
+                        return (
+                          <button
+                            key={reaction}
+                            type="button"
+                            onClick={() => onReact(notice.id, reaction)}
+                            aria-pressed={isActive}
+                            className={`flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors ${
+                              isActive
+                                ? "border-primary bg-blue-50 text-primary"
+                                : "border-slate-200 bg-white text-muted-foreground hover:bg-slate-50"
+                            }`}
+                          >
+                            {reaction === "util" ? (
+                              <ThumbsUp className="size-3.5" aria-hidden="true" />
+                            ) : (
+                              <Check className="size-3.5" aria-hidden="true" />
+                            )}
+                            {label}
+                            <span aria-label={`${notice.reactions[reaction]} pessoas`}>
+                              {notice.reactions[reaction]}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
             </article>

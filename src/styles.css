@@ -164,6 +164,15 @@
   --input: oklch(0.9 0.025 255);
 }
 
+.notice-feed-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.notice-feed-scroll::-webkit-scrollbar {
+  display: none;
+}
+
 body:has(.resident-app) {
   background: var(--entry-background);
 }

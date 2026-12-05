@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowRight, LockKeyhole, Smartphone } from "lucide-react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { ArrowRight, LockKeyhole, MessageCircle, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import logo from "@/assets/logo.png";
 import { loginResident, SESSION_STORAGE_KEY } from "@/services/residentApi";
@@ -59,10 +59,6 @@ export default function Login({ onSubmit }: LoginProps) {
             <Smartphone className="size-5" />
           </div>
           <h1 className="font-heading text-2xl font-bold tracking-tight">Entrar na sua conta</h1>
-
-          <p className="mt-2 text-xs leading-relaxed text-entry-muted">
-            A conta e os contactos de emergência são ativados pela administração.
-          </p>
 
           <form onSubmit={submit} className="mt-6 space-y-4">
             <label
@@ -128,14 +124,20 @@ export default function Login({ onSubmit }: LoginProps) {
             </Button>
           </form>
 
-          <p className="mt-4 text-center text-[11px] leading-relaxed text-entry-muted">
-            Se ainda não tem conta, solicite a ativação à administração do Bairro Seguro.
-          </p>
-          <p className="mt-4 text-center text-[11px] text-entry-muted">
-            <Link to="/admin" className="font-semibold text-entry-accent hover:underline">
-              Acesso de administração
-            </Link>
-          </p>
+          <div className="mt-5 border-t border-entry-border pt-4 text-center">
+            <p className="text-xs leading-relaxed text-entry-muted">
+              Ainda não tem conta? Fale connosco pelo WhatsApp para pedir a criação.
+            </p>
+            <a
+              href={`https://wa.me/244952336572?text=${encodeURIComponent("Olá, gostaria de criar uma conta no Bairro Seguro.")}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-green-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-green-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-400 focus-visible:ring-offset-2 focus-visible:ring-offset-entry-surface"
+            >
+              <MessageCircle className="size-4" aria-hidden="true" />
+              Criar conta pelo WhatsApp
+            </a>
+          </div>
         </section>
       </div>
     </main>

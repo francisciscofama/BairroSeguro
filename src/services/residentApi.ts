@@ -43,9 +43,17 @@ export type NeighborhoodNoticeRecord = {
   title: string;
   description: string;
   location: string;
+  whatsapp?: string;
   status: "pending" | "approved" | "rejected";
   createdAt: string;
   author?: string;
+  reactions?: {
+    util: number;
+    interessado: number;
+    confirmar: number;
+  };
+  myReaction?: "util" | "interessado" | "confirmar" | null;
+  isOwner?: boolean;
 };
 
 export type EmergencyAlertResult = {
@@ -74,8 +82,10 @@ type ApiPayload = {
     title: string;
     description: string;
     location: string;
+    whatsapp?: string;
     status: "pending" | "approved" | "rejected";
     createdAt: string;
+    isOwner?: boolean;
   };
   avisos?: NeighborhoodNoticeRecord[];
   contactos?: Record<string, Array<{ id: string | number; name: string; phone: string }>>;
@@ -208,6 +218,7 @@ export async function createNeighborhoodNotice(
     title: string;
     description: string;
     location: string;
+    whatsapp?: string;
   },
 ): Promise<NeighborhoodNoticeRecord> {
   const payload = await request<ApiPayload>("/api/notices", token, {
@@ -218,6 +229,59 @@ export async function createNeighborhoodNotice(
     throw new Error("A resposta do servidor não contém o aviso guardado.");
   }
   return payload.aviso;
+}
+
+export async function updateNeighborhoodNotice(
+  token: string,
+  noticeId: string,
+  notice: {
+    category: string;
+    title: string;
+    description: string;
+    location: string;
+    whatsapp?: string;
+  },
+): Promise<NeighborhoodNoticeRecord> {
+  const payload = await request<ApiPayload>(`/api/notices/${encodeURIComponent(noticeId)}`, token, {
+    method: "PATCH",
+    body: JSON.stringify(notice),
+  });
+  if (!payload.aviso) {
+    throw new Error("A resposta do servidor não contém o aviso atualizado.");
+  }
+  return payload.aviso;
+}
+
+export async function deleteNeighborhoodNotice(token: string, noticeId: string): Promise<void> {
+  await request(`/api/notices/${encodeURIComponent(noticeId)}`, token, {
+    method: "DELETE",
+  });
+}
+
+export async function reactToNeighborhoodNotice(
+  token: string,
+  noticeId: string,
+  reaction: "util" | "interessado" | "confirmar",
+): Promise<{
+  reactions: { util: number; interessado: number; confirmar: number };
+  myReaction: "util" | "interessado" | "confirmar" | null;
+}> {
+  type ReactionPayload = ApiPayload & {
+    reactions?: { util: number; interessado: number; confirmar: number };
+    myReaction?: "util" | "interessado" | "confirmar" | null;
+  };
+  const payload = await request<ReactionPayload>(
+    `/api/notices/${encodeURIComponent(noticeId)}/reaction`,
+    token,
+    {
+      method: "POST",
+      body: JSON.stringify({ reaction }),
+    },
+  );
+  if (!payload.reactions) {
+    throw new Error("A resposta do servidor não contém as reações do aviso.");
+  }
+  return { reactions: payload.reactions, myReaction: payload.myReaction ?? null };
 }
 
 export async function getPendingNotices(token: string): Promise<NeighborhoodNoticeRecord[]> {
