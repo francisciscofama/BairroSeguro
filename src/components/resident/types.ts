@@ -14,4 +14,5 @@ export type EmergencyContacts = Record<EmergencyContactGroup, TrustedContact[]>;
 export type AlertStatus = {
   type: "success" | "partial" | "error" | "loading" | null;
   message: string;
+  title?: string;
 };

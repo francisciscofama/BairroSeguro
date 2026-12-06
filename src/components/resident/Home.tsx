@@ -1,5 +1,12 @@
 import { useEffect, useState, type ComponentType } from "react";
-import { CarFront, CircleAlert, HeartPulse, MapPin } from "lucide-react";
+import {
+  ArrowUpRight,
+  CarFront,
+  CircleAlert,
+  HeartPulse,
+  MapPin,
+  PersonStanding,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { EmergencyContactGroup } from "./types";
@@ -39,7 +46,13 @@ function ClientLocationMap() {
   );
 }
 
-export default function Home({ onRequest }: { onRequest: (group: EmergencyContactGroup) => void }) {
+export default function Home({
+  onRequest,
+  onAccompany,
+}: {
+  onRequest: (group: EmergencyContactGroup) => void;
+  onAccompany: () => void;
+}) {
   return (
     <section className="screen-arrive" aria-label="Início">
       <section className="mb-6" aria-label="Pedidos de emergência">
@@ -85,6 +98,36 @@ export default function Home({ onRequest }: { onRequest: (group: EmergencyContac
             <span className="text-xs font-medium opacity-90">Pedir Ajuda</span>
           </Button>
         </div>
+      </section>
+
+      <section className="mb-6" aria-label="Acompanhamento de percurso">
+        <Button
+          type="button"
+          onClick={onAccompany}
+          className="group relative h-auto min-h-24 w-full justify-start gap-4 overflow-hidden rounded-[1.4rem] border border-white/10 bg-gradient-to-br from-[#163d72] via-[#174c79] to-[#146b72] px-4 py-4 text-left text-white shadow-[0_16px_34px_rgba(22,61,114,0.2)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_20px_40px_rgba(22,61,114,0.26)]"
+        >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-7 -top-10 size-32 rounded-full border-[18px] border-white/[0.07]"
+          />
+          <span className="relative flex size-12 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/20">
+            <PersonStanding className="size-6" strokeWidth={1.8} aria-hidden="true" />
+          </span>
+          <span className="relative min-w-0 flex-1">
+            <span className="block text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-100">
+              Viaje com tranquilidade
+            </span>
+            <span className="mt-1 block text-[15px] font-bold leading-snug">
+              Acompanhe-me até chegar
+            </span>
+            <span className="mt-1 block text-xs font-medium text-blue-100">
+              Partilhe o percurso com quem confia
+            </span>
+          </span>
+          <span className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-white/10 transition group-hover:bg-white/20">
+            <ArrowUpRight className="size-4" aria-hidden="true" />
+          </span>
+        </Button>
       </section>
 
       <section className="border-t border-border py-5" aria-label="Mapa da sua localização">

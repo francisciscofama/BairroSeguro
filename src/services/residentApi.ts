@@ -34,6 +34,13 @@ export type ResidentAccount = {
   name: string;
   phone: string;
   createdAt?: string;
+  balance: AlertBalance;
+};
+
+export type AlertBalance = {
+  sms: number;
+  whatsapp: number;
+  calls: number;
 };
 
 export type NeighborhoodNoticeRecord = {
@@ -60,8 +67,34 @@ export type EmergencyAlertResult = {
   totalContacts: number;
   smsAccepted: number;
   callsAccepted: number;
+  whatsappAccepted: number;
   smsError?: string;
   callsError?: string;
+  whatsappError?: string;
+};
+
+export type ActiveAccompaniment = {
+  id: string;
+  shareToken: string;
+  shareUrl: string;
+  destination: string;
+  expiresAt: string;
+  totalContacts: number;
+  smsAccepted: number;
+  whatsappAccepted: number;
+  smsError?: string;
+  whatsappError?: string;
+};
+
+export type AccompanimentShare = {
+  residentName: string;
+  destination: string;
+  status: "active" | "overdue" | "completed";
+  expiresAt: string;
+  dangerAlerted: boolean;
+  latitude?: number;
+  longitude?: number;
+  locationUpdatedAt?: string | null;
 };
 
 type ApiPayload = {
@@ -74,6 +107,7 @@ type ApiPayload = {
     nome: string;
     telefone: string;
     created_at: string;
+    saldo?: AlertBalance;
   }>;
   aviso?: {
     id: string;
@@ -92,9 +126,26 @@ type ApiPayload = {
   totalContacts?: number;
   smsAccepted?: number;
   callsAccepted?: number;
+  whatsappAccepted?: number;
   accepted?: number;
   error?: string;
+  smsError?: string;
+  callsError?: string;
+  whatsappError?: string;
+  id?: string;
+  shareToken?: string;
+  shareUrl?: string;
+  destination?: string;
+  expiresAt?: string;
+  alreadyCompleted?: boolean;
+  residentName?: string;
+  status?: AccompanimentShare["status"];
+  dangerAlerted?: boolean;
+  latitude?: number;
+  longitude?: number;
+  locationUpdatedAt?: string | null;
   mensagens?: Partial<AlertMessages>;
+  saldo?: AlertBalance;
 };
 
 const categoryByGroup: Record<EmergencyContactGroup, string> = {
@@ -177,6 +228,7 @@ export async function getResidents(token: string): Promise<ResidentAccount[]> {
     name: resident.nome,
     phone: resident.telefone,
     createdAt: resident.created_at,
+    balance: resident.saldo || { sms: 0, whatsapp: 0, calls: 0 },
   }));
 }
 
@@ -199,7 +251,41 @@ export async function createResident(
     id: payload.morador.id,
     name: payload.morador.nome,
     phone: payload.morador.telefone,
+    balance: { sms: 0, whatsapp: 0, calls: 0 },
   };
+}
+
+export async function getResidentAlertBalance(token: string): Promise<AlertBalance> {
+  const payload = await request<ApiPayload>("/api/alerts/balance", token);
+  if (
+    !payload.saldo ||
+    !Number.isSafeInteger(payload.saldo.sms) ||
+    !Number.isSafeInteger(payload.saldo.whatsapp) ||
+    !Number.isSafeInteger(payload.saldo.calls)
+  ) {
+    throw new Error("A resposta do servidor não contém um saldo válido.");
+  }
+  return payload.saldo;
+}
+
+export async function setResidentAlertBalance(
+  token: string,
+  residentId: number,
+  balance: AlertBalance,
+): Promise<AlertBalance> {
+  const payload = await request<ApiPayload>(`/api/admin/residents/${residentId}/balance`, token, {
+    method: "PUT",
+    body: JSON.stringify(balance),
+  });
+  if (
+    !payload.saldo ||
+    !Number.isSafeInteger(payload.saldo.sms) ||
+    !Number.isSafeInteger(payload.saldo.whatsapp) ||
+    !Number.isSafeInteger(payload.saldo.calls)
+  ) {
+    throw new Error("A resposta do servidor não contém o saldo atualizado.");
+  }
+  return payload.saldo;
 }
 
 export async function getNeighborhoodNotices(token: string): Promise<NeighborhoodNoticeRecord[]> {
@@ -379,50 +465,181 @@ export async function dispatchEmergencyAlert(
   location?: { latitude: number; longitude: number },
 ): Promise<EmergencyAlertResult> {
   const body = JSON.stringify({ categoria: categoryByGroup[group], ...location });
-  const dispatchChannel = async (path: string) => {
-    const payload = await request<ApiPayload>(path, token, { method: "POST", body });
-    if (typeof payload.totalContacts !== "number" || typeof payload.accepted !== "number") {
-      throw new Error("O servidor devolveu um resultado de alerta inválido.");
-    }
-    return payload;
-  };
-  const [smsResult, callResult] = await Promise.allSettled([
-    dispatchChannel("/api/alerts/sms"),
-    dispatchChannel("/api/alerts/call"),
-  ]);
-
-  if (smsResult.status === "rejected" && callResult.status === "rejected") {
-    const smsError =
-      smsResult.reason instanceof Error ? smsResult.reason.message : "Falha no envio de SMS.";
-    const callError =
-      callResult.reason instanceof Error
-        ? callResult.reason.message
-        : "Falha ao iniciar as chamadas.";
-    throw new Error(`SMS: ${smsError} Chamadas: ${callError}`);
+  const payload = await request<ApiPayload>("/api/alerts/dispatch", token, {
+    method: "POST",
+    body,
+  });
+  if (
+    typeof payload.totalContacts !== "number" ||
+    typeof payload.smsAccepted !== "number" ||
+    typeof payload.callsAccepted !== "number" ||
+    typeof payload.whatsappAccepted !== "number"
+  ) {
+    throw new Error("O servidor devolveu um resultado de alerta inválido.");
   }
 
-  const smsPayload = smsResult.status === "fulfilled" ? smsResult.value : null;
-  const callPayload = callResult.status === "fulfilled" ? callResult.value : null;
-  const totalContacts = smsPayload?.totalContacts ?? callPayload?.totalContacts ?? 0;
-  const smsError =
-    smsResult.status === "rejected"
-      ? smsResult.reason instanceof Error
-        ? smsResult.reason.message
-        : "Falha no envio de SMS."
-      : smsPayload?.error;
-  const callsError =
-    callResult.status === "rejected"
-      ? callResult.reason instanceof Error
-        ? callResult.reason.message
-        : "Falha ao iniciar as chamadas."
-      : callPayload?.error;
-
   return {
-    totalContacts,
-    smsAccepted: smsPayload?.accepted ?? 0,
-    callsAccepted: callPayload?.accepted ?? 0,
-    ...(smsError ? { smsError } : {}),
-    ...(callsError ? { callsError } : {}),
+    totalContacts: payload.totalContacts,
+    smsAccepted: payload.smsAccepted,
+    callsAccepted: payload.callsAccepted,
+    whatsappAccepted: payload.whatsappAccepted,
+    ...(payload.smsError ? { smsError: payload.smsError } : {}),
+    ...(payload.callsError ? { callsError: payload.callsError } : {}),
+    ...(payload.whatsappError ? { whatsappError: payload.whatsappError } : {}),
+  };
+}
+
+export async function startAccompaniment(
+  token: string,
+  input: {
+    destination: string;
+    contactIds: number[];
+    expiresAt: string;
+    latitude: number;
+    longitude: number;
+  },
+): Promise<ActiveAccompaniment> {
+  const payload = await request<ApiPayload>("/api/escorts", token, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  if (
+    typeof payload.id !== "string" ||
+    typeof payload.shareToken !== "string" ||
+    typeof payload.shareUrl !== "string" ||
+    typeof payload.destination !== "string" ||
+    typeof payload.expiresAt !== "string" ||
+    typeof payload.totalContacts !== "number" ||
+    typeof payload.smsAccepted !== "number" ||
+    typeof payload.whatsappAccepted !== "number"
+  ) {
+    throw new Error("O servidor devolveu um percurso inválido.");
+  }
+  return {
+    id: payload.id,
+    shareToken: payload.shareToken,
+    shareUrl: payload.shareUrl,
+    destination: payload.destination,
+    expiresAt: payload.expiresAt,
+    totalContacts: payload.totalContacts,
+    smsAccepted: payload.smsAccepted,
+    whatsappAccepted: payload.whatsappAccepted,
+    ...(payload.smsError ? { smsError: payload.smsError } : {}),
+    ...(payload.whatsappError ? { whatsappError: payload.whatsappError } : {}),
+  };
+}
+
+export async function updateAccompanimentLocation(
+  token: string,
+  tripId: string,
+  location: { latitude: number; longitude: number },
+): Promise<void> {
+  await request(`/api/escorts/${encodeURIComponent(tripId)}/location`, token, {
+    method: "PUT",
+    body: JSON.stringify(location),
+  });
+}
+
+export async function completeAccompaniment(
+  token: string,
+  tripId: string,
+): Promise<{
+  alreadyCompleted: boolean;
+  totalContacts: number;
+  smsAccepted: number;
+  whatsappAccepted: number;
+  smsError?: string;
+  whatsappError?: string;
+}> {
+  const payload = await request<ApiPayload>(
+    `/api/escorts/${encodeURIComponent(tripId)}/complete`,
+    token,
+    {
+      method: "POST",
+    },
+  );
+  if (
+    typeof payload.totalContacts !== "number" ||
+    typeof payload.smsAccepted !== "number" ||
+    typeof payload.whatsappAccepted !== "number" ||
+    (payload.alreadyCompleted !== undefined && typeof payload.alreadyCompleted !== "boolean")
+  ) {
+    throw new Error("O servidor devolveu um resultado de chegada inválido.");
+  }
+  return {
+    alreadyCompleted: payload.alreadyCompleted ?? false,
+    totalContacts: payload.totalContacts,
+    smsAccepted: payload.smsAccepted,
+    whatsappAccepted: payload.whatsappAccepted,
+    ...(payload.smsError ? { smsError: payload.smsError } : {}),
+    ...(payload.whatsappError ? { whatsappError: payload.whatsappError } : {}),
+  };
+}
+
+export async function alertAccompanimentDanger(
+  token: string,
+  tripId: string,
+): Promise<{
+  smsAccepted: number;
+  callsAccepted: number;
+  whatsappAccepted: number;
+  smsError?: string;
+  callsError?: string;
+  whatsappError?: string;
+}> {
+  const payload = await request<ApiPayload>(
+    `/api/escorts/${encodeURIComponent(tripId)}/danger`,
+    token,
+    { method: "POST" },
+  );
+  if (
+    typeof payload.smsAccepted !== "number" ||
+    typeof payload.callsAccepted !== "number" ||
+    typeof payload.whatsappAccepted !== "number"
+  ) {
+    throw new Error("O servidor devolveu um resultado de alerta inválido.");
+  }
+  return {
+    smsAccepted: payload.smsAccepted,
+    callsAccepted: payload.callsAccepted,
+    whatsappAccepted: payload.whatsappAccepted,
+    ...(payload.smsError ? { smsError: payload.smsError } : {}),
+    ...(payload.callsError ? { callsError: payload.callsError } : {}),
+    ...(payload.whatsappError ? { whatsappError: payload.whatsappError } : {}),
+  };
+}
+
+export async function getAccompanimentShare(shareToken: string): Promise<AccompanimentShare> {
+  const response = await fetch(`${API_URL}/api/escorts/share/${encodeURIComponent(shareToken)}`, {
+    cache: "no-store",
+  });
+  const payload = (await response.json().catch(() => null)) as
+    (ApiPayload & Partial<AccompanimentShare>) | null;
+  if (!response.ok || !payload) {
+    throw new Error(payload?.mensagem || "Não foi possível consultar este percurso.");
+  }
+  if (
+    typeof payload.residentName !== "string" ||
+    typeof payload.destination !== "string" ||
+    (payload.status !== "active" &&
+      payload.status !== "overdue" &&
+      payload.status !== "completed") ||
+    typeof payload.expiresAt !== "string" ||
+    typeof payload.dangerAlerted !== "boolean"
+  ) {
+    throw new Error("O servidor devolveu um estado de percurso inválido.");
+  }
+  return {
+    residentName: payload.residentName,
+    destination: payload.destination,
+    status: payload.status,
+    expiresAt: payload.expiresAt,
+    dangerAlerted: payload.dangerAlerted,
+    ...(typeof payload.latitude === "number" ? { latitude: payload.latitude } : {}),
+    ...(typeof payload.longitude === "number" ? { longitude: payload.longitude } : {}),
+    ...(payload.locationUpdatedAt !== undefined
+      ? { locationUpdatedAt: payload.locationUpdatedAt }
+      : {}),
   };
 }
 

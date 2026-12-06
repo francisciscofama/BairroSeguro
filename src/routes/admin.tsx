@@ -12,6 +12,8 @@ import {
   loginAdmin,
   reviewNeighborhoodNotice,
   saveAlertMessages,
+  setResidentAlertBalance,
+  type AlertBalance,
   type AlertMessageCategory,
   type AlertMessages,
   type AdminSession,
@@ -48,6 +50,7 @@ function AdminPage() {
   const [isSavingAlertMessages, setIsSavingAlertMessages] = useState(false);
   const [alertMessagesError, setAlertMessagesError] = useState<string | null>(null);
   const [reviewingNoticeId, setReviewingNoticeId] = useState<string | null>(null);
+  const [savingBalanceResidentId, setSavingBalanceResidentId] = useState<number | null>(null);
 
   useEffect(() => {
     try {
@@ -183,6 +186,45 @@ function AdminPage() {
       setErrorMessage(error instanceof Error ? error.message : "Não foi possível criar a conta.");
     } finally {
       setIsSubmitting(false);
+    }
+  }
+
+  function updateResidentBalance(residentId: number, channel: keyof AlertBalance, value: string) {
+    const quantity = value === "" ? 0 : Number(value);
+    if (!Number.isSafeInteger(quantity) || quantity < 0 || quantity > 1_000_000) {
+      return;
+    }
+    setResidents((current) =>
+      current.map((resident) =>
+        resident.id === residentId
+          ? { ...resident, balance: { ...resident.balance, [channel]: quantity } }
+          : resident,
+      ),
+    );
+  }
+
+  async function saveResidentBalance(residentId: number) {
+    if (!session) return;
+    const resident = residents.find((candidate) => candidate.id === residentId);
+    if (!resident) return;
+
+    setSavingBalanceResidentId(residentId);
+    setMessage(null);
+    setErrorMessage(null);
+    try {
+      const balance = await setResidentAlertBalance(session.token, residentId, resident.balance);
+      setResidents((current) =>
+        current.map((candidate) =>
+          candidate.id === residentId ? { ...candidate, balance } : candidate,
+        ),
+      );
+      setMessage(`Saldo de ${resident.name} atualizado.`);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "Não foi possível guardar o saldo do morador.",
+      );
+    } finally {
+      setSavingBalanceResidentId(null);
     }
   }
 
@@ -375,7 +417,13 @@ function AdminPage() {
                 <div className="mb-4 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <Users className="size-5 text-blue-700" aria-hidden="true" />
-                    <h2 className="font-heading text-lg font-bold">Moradores</h2>
+                    <div>
+                      <h2 className="font-heading text-lg font-bold">Moradores e saldos</h2>
+                      <p className="mt-1 max-w-xs text-xs leading-relaxed text-slate-500">
+                        Defina as unidades disponíveis por canal. Cada envio aceite desconta uma
+                        unidade.
+                      </p>
+                    </div>
                   </div>
                   <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800">
                     {residents.length}
@@ -388,9 +436,62 @@ function AdminPage() {
                 ) : residents.length ? (
                   <ul className="divide-y divide-slate-100">
                     {residents.map((resident) => (
-                      <li key={resident.id} className="py-3 first:pt-0 last:pb-0">
-                        <p className="font-semibold">{resident.name}</p>
-                        <p className="mt-0.5 text-sm text-slate-500">{resident.phone}</p>
+                      <li key={resident.id} className="py-4 first:pt-0 last:pb-0">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="font-semibold">{resident.name}</p>
+                            <p className="mt-0.5 text-sm text-slate-500">{resident.phone}</p>
+                          </div>
+                          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-500">
+                            ID {resident.id}
+                          </span>
+                        </div>
+                        <div className="mt-3 grid grid-cols-3 gap-2">
+                          {(
+                            [
+                              ["sms", "SMS"],
+                              ["whatsapp", "WhatsApp"],
+                              ["calls", "Chamadas"],
+                            ] as const
+                          ).map(([channel, label]) => (
+                            <label
+                              key={channel}
+                              className="min-w-0 text-[10px] font-bold uppercase tracking-wide text-slate-500"
+                              htmlFor={`balance-${resident.id}-${channel}`}
+                            >
+                              {label}
+                              <input
+                                id={`balance-${resident.id}-${channel}`}
+                                type="number"
+                                min={0}
+                                max={1_000_000}
+                                step={1}
+                                inputMode="numeric"
+                                value={resident.balance[channel]}
+                                onChange={(event) =>
+                                  updateResidentBalance(
+                                    resident.id,
+                                    channel,
+                                    event.currentTarget.value,
+                                  )
+                                }
+                                className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-2 text-sm font-semibold normal-case tracking-normal text-slate-900 outline-none focus-visible:border-blue-500 focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-blue-100"
+                              />
+                            </label>
+                          ))}
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="mt-2 h-9 w-full rounded-lg text-xs"
+                          disabled={savingBalanceResidentId === resident.id}
+                          onClick={() => void saveResidentBalance(resident.id)}
+                        >
+                          <Save className="size-3.5" aria-hidden="true" />
+                          {savingBalanceResidentId === resident.id
+                            ? "A guardar saldo..."
+                            : "Guardar saldo"}
+                        </Button>
                       </li>
                     ))}
                   </ul>

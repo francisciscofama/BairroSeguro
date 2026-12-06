@@ -78,13 +78,14 @@ export default function AssaultStatusToast({ status, onDismiss }: AssaultStatusT
                       : "text-blue-700"
               }`}
             >
-              {status.type === "loading"
-                ? "A enviar alerta"
-                : status.type === "success"
-                  ? "Alerta enviado"
-                  : status.type === "partial"
-                    ? "Alerta parcialmente enviado"
-                    : "Falha no envio"}
+              {status.title ||
+                (status.type === "loading"
+                  ? "A enviar alerta"
+                  : status.type === "success"
+                    ? "Alerta enviado"
+                    : status.type === "partial"
+                      ? "Alerta parcialmente enviado"
+                      : "Falha no envio")}
             </h3>
             <p className="mt-1 text-sm leading-relaxed text-gray-600">{status.message}</p>
             {status.type === "loading" && (

@@ -1,11 +1,24 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { CarFront, CircleAlert, HeartPulse, MapPin, Plus, Trash2, UserRound } from "lucide-react";
+import {
+  CarFront,
+  CircleAlert,
+  HeartPulse,
+  MapPin,
+  MessageCircle,
+  PhoneCall,
+  Plus,
+  Trash2,
+  UserRound,
+  WalletCards,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
   addEmergencyContact,
   deleteEmergencyContact,
   getEmergencyContacts,
+  getResidentAlertBalance,
+  type AlertBalance,
 } from "@/services/residentApi";
 import PageHeading from "./PageHeading";
 import NearestPoliceStation from "./NearestPoliceStation";
@@ -74,6 +87,9 @@ export default function Profile({
   const [isLoadingContacts, setIsLoadingContacts] = useState(true);
   const [isSavingContact, setIsSavingContact] = useState(false);
   const [contactError, setContactError] = useState<string | null>(null);
+  const [alertBalance, setAlertBalance] = useState<AlertBalance | null>(null);
+  const [isLoadingBalance, setIsLoadingBalance] = useState(true);
+  const [balanceError, setBalanceError] = useState<string | null>(null);
   const [contactName, setContactName] = useState<Record<EmergencyContactGroup, string>>({
     SOS: "",
     Acidente: "",
@@ -158,6 +174,28 @@ export default function Profile({
     }
 
     void loadContacts();
+    return () => {
+      isCurrent = false;
+    };
+  }, [token]);
+
+  useEffect(() => {
+    let isCurrent = true;
+    getResidentAlertBalance(token)
+      .then((balance) => {
+        if (isCurrent) setAlertBalance(balance);
+      })
+      .catch((error: unknown) => {
+        console.error("Não foi possível carregar o saldo de alertas.", error);
+        if (isCurrent) {
+          setBalanceError(
+            error instanceof Error ? error.message : "Não foi possível carregar o saldo.",
+          );
+        }
+      })
+      .finally(() => {
+        if (isCurrent) setIsLoadingBalance(false);
+      });
     return () => {
       isCurrent = false;
     };
@@ -368,9 +406,66 @@ export default function Profile({
           })}
         </div>
         <p className="mt-3 rounded-xl border border-blue-100 bg-blue-50/70 p-3 text-xs leading-relaxed text-blue-900">
-          Ao acionar uma emergência, os cinco primeiros contactos dessa lista recebem um SMS e uma
-          chamada automática.
+          Ao acionar uma emergência, os cinco primeiros contactos dessa lista recebem SMS, chamada
+          automática e WhatsApp. Também pode escolher contactos para acompanhar um percurso.
         </p>
+      </section>
+
+      <section
+        className="mt-6 rounded-3xl border border-slate-200/80 bg-white p-4 shadow-[0_8px_24px_rgba(15,23,42,0.045)]"
+        aria-labelledby="alert-balance-title"
+      >
+        <div className="flex items-center gap-3">
+          <span className="flex size-10 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+            <WalletCards className="size-5" aria-hidden="true" />
+          </span>
+          <div>
+            <h2
+              id="alert-balance-title"
+              className="font-heading text-base font-bold text-slate-900"
+            >
+              Saldo de alertas
+            </h2>
+            <p className="text-xs text-slate-500">Envios disponíveis na sua conta</p>
+          </div>
+        </div>
+
+        {isLoadingBalance ? (
+          <p role="status" className="mt-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-500">
+            A consultar o saldo...
+          </p>
+        ) : balanceError ? (
+          <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">
+            {balanceError}
+          </p>
+        ) : alertBalance ? (
+          <>
+            <div className="mt-4 grid grid-cols-3 gap-2">
+              <BalanceCard
+                label="SMS"
+                value={alertBalance.sms}
+                icon={MessageCircle}
+                accent="bg-blue-50 text-blue-700"
+              />
+              <BalanceCard
+                label="WhatsApp"
+                value={alertBalance.whatsapp}
+                icon={MessageCircle}
+                accent="bg-emerald-50 text-emerald-700"
+              />
+              <BalanceCard
+                label="Chamadas"
+                value={alertBalance.calls}
+                icon={PhoneCall}
+                accent="bg-violet-50 text-violet-700"
+              />
+            </div>
+            <p className="mt-3 text-xs leading-relaxed text-slate-500">
+              O saldo é atualizado quando o fornecedor aceita um envio. O administrador pode ajustar
+              as quantidades da sua conta.
+            </p>
+          </>
+        ) : null}
       </section>
 
       <NearestPoliceStation />
@@ -399,6 +494,32 @@ function ProfileRow({ label, value }: { label: string; value: string }) {
     <div className="flex items-start justify-between gap-4 py-4">
       <span className="text-sm text-slate-500">{label}</span>
       <span className="max-w-56 text-right text-sm font-semibold text-slate-800">{value}</span>
+    </div>
+  );
+}
+
+function BalanceCard({
+  label,
+  value,
+  icon: Icon,
+  accent,
+}: {
+  label: string;
+  value: number;
+  icon: typeof MessageCircle;
+  accent: string;
+}) {
+  return (
+    <div className="min-w-0 rounded-2xl border border-slate-100 bg-slate-50/80 p-3">
+      <span className={`flex size-8 items-center justify-center rounded-lg ${accent}`}>
+        <Icon className="size-4" aria-hidden="true" />
+      </span>
+      <p className="mt-3 truncate text-2xl font-extrabold tracking-tight text-slate-900">
+        {value.toLocaleString("pt-PT")}
+      </p>
+      <p className="mt-0.5 truncate text-[10px] font-bold uppercase tracking-wider text-slate-500">
+        {label}
+      </p>
     </div>
   );
 }

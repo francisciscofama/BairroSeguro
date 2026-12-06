@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as LocationMapRouteImport } from './routes/LocationMap'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as AcompanharTokenRouteImport } from './routes/acompanhar/$token'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -34,18 +35,25 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AcompanharTokenRoute = AcompanharTokenRouteImport.update({
+  id: '/acompanhar/$token',
+  path: '/acompanhar/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/LocationMap': typeof LocationMapRoute
   '/admin': typeof AdminRoute
   '/login': typeof LoginRoute
+  '/acompanhar/$token': typeof AcompanharTokenRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/LocationMap': typeof LocationMapRoute
   '/admin': typeof AdminRoute
   '/login': typeof LoginRoute
+  '/acompanhar/$token': typeof AcompanharTokenRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -53,13 +61,20 @@ export interface FileRoutesById {
   '/LocationMap': typeof LocationMapRoute
   '/admin': typeof AdminRoute
   '/login': typeof LoginRoute
+  '/acompanhar/$token': typeof AcompanharTokenRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/LocationMap' | '/admin' | '/login'
+  fullPaths: '/' | '/LocationMap' | '/admin' | '/login' | '/acompanhar/$token'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/LocationMap' | '/admin' | '/login'
-  id: '__root__' | '/' | '/LocationMap' | '/admin' | '/login'
+  to: '/' | '/LocationMap' | '/admin' | '/login' | '/acompanhar/$token'
+  id:
+    | '__root__'
+    | '/'
+    | '/LocationMap'
+    | '/admin'
+    | '/login'
+    | '/acompanhar/$token'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -67,6 +82,7 @@ export interface RootRouteChildren {
   LocationMapRoute: typeof LocationMapRoute
   AdminRoute: typeof AdminRoute
   LoginRoute: typeof LoginRoute
+  AcompanharTokenRoute: typeof AcompanharTokenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -99,6 +115,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/acompanhar/$token': {
+      id: '/acompanhar/$token'
+      path: '/acompanhar/$token'
+      fullPath: '/acompanhar/$token'
+      preLoaderRoute: typeof AcompanharTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -107,6 +130,7 @@ const rootRouteChildren: RootRouteChildren = {
   LocationMapRoute: LocationMapRoute,
   AdminRoute: AdminRoute,
   LoginRoute: LoginRoute,
+  AcompanharTokenRoute: AcompanharTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
